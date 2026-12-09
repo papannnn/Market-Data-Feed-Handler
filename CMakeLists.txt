@@ -34,13 +34,18 @@ elseif(NOT FH_SANITIZER STREQUAL "")
     message(FATAL_ERROR "Unknown FH_SANITIZER='${FH_SANITIZER}'")
 endif()
 
+# ---- Order book (venue/protocol independent, header-only) ----
+add_library(orderbook INTERFACE)
+target_include_directories(orderbook INTERFACE ${PROJECT_SOURCE_DIR}/include)
+target_link_libraries(orderbook INTERFACE fh_warnings)
+
 # ---- Core library ----
 # Header-only for now. When you add .cpp files under src/, change this to
 #   add_library(feed_handler STATIC src/foo.cpp ...)
 # and switch INTERFACE -> PUBLIC / PRIVATE below.
 add_library(feed_handler INTERFACE)
 target_include_directories(feed_handler INTERFACE ${PROJECT_SOURCE_DIR}/include)
-target_link_libraries(feed_handler INTERFACE fh_warnings)
+target_link_libraries(feed_handler INTERFACE fh_warnings orderbook)
 
 # ---- Dependencies ----
 include(FetchContent)
