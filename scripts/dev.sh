@@ -15,9 +15,13 @@ fi
 TTY_FLAGS=()
 [[ -t 0 && -t 1 ]] && TTY_FLAGS=(-it)
 
+# Pass API keys etc. from .env (gitignored) into the container, if present.
+ENV_FLAGS=()
+[[ -f "$ROOT/.env" ]] && ENV_FLAGS=(--env-file "$ROOT/.env")
+
 # The container's build/ is a named volume so it never collides with the
 # macOS build/ directory (different compilers, different CMake caches).
-exec docker run --rm "${TTY_FLAGS[@]}" \
+exec docker run --rm "${TTY_FLAGS[@]}" "${ENV_FLAGS[@]}" \
     -v "$ROOT":/work \
     -v fh-build:/work/build \
     -w /work \
