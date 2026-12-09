@@ -1,0 +1,13 @@
+add_executable(fh_tests
+    toolchain_test.cpp)
+target_link_libraries(fh_tests PRIVATE feed_handler GTest::gtest_main)
+
+# TSan aborts with "unexpected memory mapping" on kernels with high mmap ASLR
+# entropy (e.g. the Docker Desktop VM). Run test binaries with ASLR disabled.
+if(FH_SANITIZER STREQUAL "thread" AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_target_properties(fh_tests PROPERTIES
+        CROSSCOMPILING_EMULATOR "setarch;${CMAKE_SYSTEM_PROCESSOR};-R")
+endif()
+
+include(GoogleTest)
+gtest_discover_tests(fh_tests)
