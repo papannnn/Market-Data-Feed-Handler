@@ -1,5 +1,6 @@
 add_executable(fh_tests
-    toolchain_test.cpp)
+    toolchain_test.cpp
+    orderbook_test.cpp)
 target_link_libraries(fh_tests PRIVATE feed_handler GTest::gtest_main)
 
 # TSan aborts with "unexpected memory mapping" on kernels with high mmap ASLR
