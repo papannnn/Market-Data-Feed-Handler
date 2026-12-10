@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <span>
 #include <vector>
@@ -29,12 +30,12 @@ namespace orderbook {
             valid = true;
         }
 
-        std::optional<Level> bestLevel() const {
-            return std::nullopt;
+        std::expected<Level, BooksideError> bestLevel() const {
+            return std::unexpected(BooksideError::BookEmpty);
         }        
 
-        std::size_t topNLevel(std::span<Level> _) const {
-            return 0;
+        std::expected<std::size_t, BooksideError> topNLevel(std::span<Level> _) const {
+            return std::unexpected(BooksideError::BookEmpty);
         }
 
         bool isValid() const {

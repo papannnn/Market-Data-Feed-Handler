@@ -2,7 +2,7 @@
 // (header-only templates are otherwise never compiled). Add BookSide tests below.
 #include <array>
 #include <cstddef>
-#include <optional>
+#include <expected>
 #include <vector>
 
 #include <orderbook/bookside_vector.hpp>
@@ -24,13 +24,13 @@ namespace orderbook {
 
         ASSERT_TRUE(bookside.isValid());
         
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_TRUE(bestLevel.has_value());
         ASSERT_EQ(1, bestLevel->first);
         ASSERT_EQ(1, bestLevel->second);
 
         std::array<Level, 5> top5Level;
-        std::size_t n = bookside.topNLevel(top5Level);
+        std::size_t n = bookside.topNLevel(top5Level).value();
         
         std::vector<Level> expectedLevel = {
             {1, 1},
@@ -60,13 +60,13 @@ namespace orderbook {
 
         ASSERT_TRUE(bookside.isValid());
         
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_TRUE(bestLevel.has_value());
         ASSERT_EQ(5, bestLevel->first);
         ASSERT_EQ(1, bestLevel->second);
 
         std::array<Level, 5> top5Level;
-        std::size_t n = bookside.topNLevel(top5Level);
+        std::size_t n = bookside.topNLevel(top5Level).value();
         
         std::vector<Level> expectedLevel = {
             {5, 1},
@@ -89,20 +89,14 @@ namespace orderbook {
 
         ASSERT_FALSE(bookside.isValid());
         
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_FALSE(bestLevel.has_value());
+        ASSERT_EQ(BooksideError::BookInvalid, bestLevel.error());
 
         std::array<Level, 5> top5Level;
-        std::size_t n = bookside.topNLevel(top5Level);
-        
-        std::vector<Level> expectedLevel = {}; // Empty
-
-        ASSERT_EQ(expectedLevel.size(), n);
-        
-        for (std::size_t i = 0; i < expectedLevel.size(); ++i) {
-            ASSERT_EQ(expectedLevel[i].first, top5Level[i].first);
-            ASSERT_EQ(expectedLevel[i].second, top5Level[i].second);
-        }
+        auto result = bookside.topNLevel(top5Level);
+        ASSERT_FALSE(result.has_value());
+        ASSERT_EQ(BooksideError::BookInvalid, result.error());
     }
 
     TEST(BookSideVector, BuySideInvalidEmpty) {
@@ -110,20 +104,14 @@ namespace orderbook {
 
         ASSERT_FALSE(bookside.isValid());
         
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_FALSE(bestLevel.has_value());
+        ASSERT_EQ(BooksideError::BookInvalid, bestLevel.error());
 
         std::array<Level, 5> top5Level;
-        std::size_t n = bookside.topNLevel(top5Level);
-        
-        std::vector<Level> expectedLevel = {}; // Empty
-
-        ASSERT_EQ(expectedLevel.size(), n);
-        
-        for (std::size_t i = 0; i < expectedLevel.size(); ++i) {
-            ASSERT_EQ(expectedLevel[i].first, top5Level[i].first);
-            ASSERT_EQ(expectedLevel[i].second, top5Level[i].second);
-        }
+        auto result = bookside.topNLevel(top5Level);
+        ASSERT_FALSE(result.has_value());
+        ASSERT_EQ(BooksideError::BookInvalid, result.error());
     }
 
     TEST(BookSideVector, SellSideUpdatingExistingPrice) {
@@ -144,13 +132,13 @@ namespace orderbook {
 
         ASSERT_TRUE(bookside.isValid());
         
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_TRUE(bestLevel.has_value());
         ASSERT_EQ(1, bestLevel->first);
         ASSERT_EQ(5, bestLevel->second);
 
         std::array<Level, 10> top5Level;
-        std::size_t n = bookside.topNLevel(top5Level);
+        std::size_t n = bookside.topNLevel(top5Level).value();
         
         std::vector<Level> expectedLevel = {
             {1, 5},
@@ -186,13 +174,13 @@ namespace orderbook {
 
         ASSERT_TRUE(bookside.isValid());
         
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_TRUE(bestLevel.has_value());
         ASSERT_EQ(5, bestLevel->first);
         ASSERT_EQ(5, bestLevel->second);
 
         std::array<Level, 10> top5Level;
-        std::size_t n = bookside.topNLevel(top5Level);
+        std::size_t n = bookside.topNLevel(top5Level).value();
         
         std::vector<Level> expectedLevel = {
             {5, 5},
@@ -229,13 +217,13 @@ namespace orderbook {
 
         ASSERT_TRUE(bookside.isValid());
         
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_TRUE(bestLevel.has_value());
         ASSERT_EQ(4, bestLevel->first);
         ASSERT_EQ(5, bestLevel->second);
 
         std::array<Level, 5> top5Level;
-        std::size_t n = bookside.topNLevel(top5Level);
+        std::size_t n = bookside.topNLevel(top5Level).value();
         
         std::vector<Level> expectedLevel = {
             {4, 5},
@@ -268,13 +256,13 @@ namespace orderbook {
 
         ASSERT_TRUE(bookside.isValid());
         
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_TRUE(bestLevel.has_value());
         ASSERT_EQ(2, bestLevel->first);
         ASSERT_EQ(5, bestLevel->second);
 
         std::array<Level, 5> top5Level;
-        std::size_t n = bookside.topNLevel(top5Level);
+        std::size_t n = bookside.topNLevel(top5Level).value();
         
         std::vector<Level> expectedLevel = {
             {2, 5},
@@ -304,20 +292,14 @@ namespace orderbook {
         bookside.reset();
         ASSERT_FALSE(bookside.isValid());
         
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_FALSE(bestLevel.has_value());
+        ASSERT_EQ(BooksideError::BookInvalid, bestLevel.error());
 
         std::array<Level, 10> top5Level;
-        std::size_t n = bookside.topNLevel(top5Level);
-        
-        std::vector<Level> expectedLevel = {};
-
-        ASSERT_EQ(expectedLevel.size(), n);
-        
-        for (std::size_t i = 0; i < expectedLevel.size(); ++i) {
-            ASSERT_EQ(expectedLevel[i].first, top5Level[i].first);
-            ASSERT_EQ(expectedLevel[i].second, top5Level[i].second);
-        }
+        auto result = bookside.topNLevel(top5Level);
+        ASSERT_FALSE(result.has_value());
+        ASSERT_EQ(BooksideError::BookInvalid, result.error());
 
         bookside.set({ 9, 1 });
         bookside.set({ 6, 1 });
@@ -333,8 +315,8 @@ namespace orderbook {
         ASSERT_EQ(6, bestLevel->first);
         ASSERT_EQ(1, bestLevel->second);
 
-        n = bookside.topNLevel(top5Level);
-        expectedLevel = {
+        std::size_t n = bookside.topNLevel(top5Level).value();
+        std::vector<Level> expectedLevel = {
             {6, 1},
             {7, 1},
             {8, 1},
@@ -365,20 +347,14 @@ namespace orderbook {
         bookside.reset();
         ASSERT_FALSE(bookside.isValid());
         
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_FALSE(bestLevel.has_value());
+        ASSERT_EQ(BooksideError::BookInvalid, bestLevel.error());
 
         std::array<Level, 10> top5Level;
-        std::size_t n = bookside.topNLevel(top5Level);
-        
-        std::vector<Level> expectedLevel = {};
-
-        ASSERT_EQ(expectedLevel.size(), n);
-        
-        for (std::size_t i = 0; i < expectedLevel.size(); ++i) {
-            ASSERT_EQ(expectedLevel[i].first, top5Level[i].first);
-            ASSERT_EQ(expectedLevel[i].second, top5Level[i].second);
-        }
+        auto result = bookside.topNLevel(top5Level);
+        ASSERT_FALSE(result.has_value());
+        ASSERT_EQ(BooksideError::BookInvalid, result.error());
 
         bookside.set({ 9, 1 });
         bookside.set({ 6, 1 });
@@ -394,8 +370,8 @@ namespace orderbook {
         ASSERT_EQ(10, bestLevel->first);
         ASSERT_EQ(1, bestLevel->second);
 
-        n = bookside.topNLevel(top5Level);
-        expectedLevel = {
+        std::size_t n = bookside.topNLevel(top5Level).value();
+        std::vector<Level> expectedLevel = {
             {10, 1},
             {9, 1},
             {8, 1},
@@ -428,13 +404,13 @@ namespace orderbook {
 
         ASSERT_TRUE(bookside.isValid());
 
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_TRUE(bestLevel.has_value());
         ASSERT_EQ(2, bestLevel->first);
         ASSERT_EQ(1, bestLevel->second);
 
         std::array<Level, 10> top10Level;
-        std::size_t n = bookside.topNLevel(top10Level);
+        std::size_t n = bookside.topNLevel(top10Level).value();
 
         std::vector<Level> expectedLevel = {
             {2, 1},
@@ -466,13 +442,13 @@ namespace orderbook {
 
         ASSERT_TRUE(bookside.isValid());
 
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_TRUE(bestLevel.has_value());
         ASSERT_EQ(4, bestLevel->first);
         ASSERT_EQ(1, bestLevel->second);
 
         std::array<Level, 10> top10Level;
-        std::size_t n = bookside.topNLevel(top10Level);
+        std::size_t n = bookside.topNLevel(top10Level).value();
 
         std::vector<Level> expectedLevel = {
             {4, 1},
@@ -505,11 +481,12 @@ namespace orderbook {
 
         ASSERT_TRUE(bookside.isValid()); // Empty side is still a valid side
 
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_FALSE(bestLevel.has_value());
+        ASSERT_EQ(BooksideError::BookEmpty, bestLevel.error());
 
         std::array<Level, 10> top10Level;
-        std::size_t n = bookside.topNLevel(top10Level);
+        std::size_t n = bookside.topNLevel(top10Level).value();
 
         std::vector<Level> expectedLevel = {};
 
@@ -539,11 +516,12 @@ namespace orderbook {
 
         ASSERT_TRUE(bookside.isValid()); // Empty side is still a valid side
 
-        std::optional<Level> bestLevel = bookside.bestLevel();
+        auto bestLevel = bookside.bestLevel();
         ASSERT_FALSE(bestLevel.has_value());
+        ASSERT_EQ(BooksideError::BookEmpty, bestLevel.error());
 
         std::array<Level, 10> top10Level;
-        std::size_t n = bookside.topNLevel(top10Level);
+        std::size_t n = bookside.topNLevel(top10Level).value();
 
         std::vector<Level> expectedLevel = {};
 
@@ -566,7 +544,7 @@ namespace orderbook {
         bookside.onSnapshotEvent();
 
         std::array<Level, 3> top3Level;
-        std::size_t n = bookside.topNLevel(top3Level);
+        std::size_t n = bookside.topNLevel(top3Level).value();
 
         std::vector<Level> expectedLevel = {
             {1, 1},
@@ -593,7 +571,7 @@ namespace orderbook {
         bookside.onSnapshotEvent();
 
         std::array<Level, 3> top3Level;
-        std::size_t n = bookside.topNLevel(top3Level);
+        std::size_t n = bookside.topNLevel(top3Level).value();
 
         std::vector<Level> expectedLevel = {
             {5, 1},
@@ -621,7 +599,7 @@ namespace orderbook {
 
         std::array<Level, 8> top8Level;
         top8Level.fill({ -1, -1 });
-        std::size_t n = bookside.topNLevel(top8Level);
+        std::size_t n = bookside.topNLevel(top8Level).value();
 
         std::vector<Level> expectedLevel = {
             {1, 1},
@@ -656,7 +634,7 @@ namespace orderbook {
 
         std::array<Level, 8> top8Level;
         top8Level.fill({ -1, -1 });
-        std::size_t n = bookside.topNLevel(top8Level);
+        std::size_t n = bookside.topNLevel(top8Level).value();
 
         std::vector<Level> expectedLevel = {
             {5, 1},

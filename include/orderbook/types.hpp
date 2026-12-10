@@ -13,4 +13,9 @@ namespace orderbook {
     
     using BuySide = std::less<Price>;
     using SellSide = std::greater<Price>;
+
+    enum class BooksideError : std::uint8_t {
+        BookEmpty, BookInvalid
+    };
+
 }
