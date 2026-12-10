@@ -1,0 +1,38 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+
+namespace binance {
+
+    struct MessageHeader {
+        std::uint16_t blockLength;
+        std::uint16_t templateId;
+        std::uint16_t schemaId;
+        std::uint16_t version;
+    };
+
+    struct RootBlock {
+        std::int64_t eventTime;
+        std::int64_t firstBookUpdateId;
+        std::int64_t lastBookUpdateId;
+        std::int8_t priceExponent;
+        std::int8_t qtyExponent;
+    };
+
+    struct GroupHeader {
+        std::uint16_t blockLength;
+        std::uint16_t numInGroup;
+    };
+
+    struct LevelEntry {
+        std::int64_t price;
+        std::int64_t qty;
+    };
+
+    struct Symbol {
+        std::uint8_t length;
+        std::array<char, 64> symbol;
+    };
+
+}
