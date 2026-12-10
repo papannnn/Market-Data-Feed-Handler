@@ -5,12 +5,12 @@
 #include <expected>
 #include <vector>
 
-#include <orderbook/bookside_vector.hpp>
+#include <orderbook/l2/bookside_vector.hpp>
 #include <orderbook/types.hpp>
 
 #include <gtest/gtest.h>
 
-namespace orderbook {
+namespace orderbook::l2 {
 
     TEST(BookSideVector, HappyCaseSellSideSnapshot) {
         BookSideVector<SellSide> bookside(7500);
