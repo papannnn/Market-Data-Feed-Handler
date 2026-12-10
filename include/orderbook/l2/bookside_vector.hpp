@@ -10,7 +10,7 @@
 
 #include "orderbook/types.hpp"
 
-namespace orderbook {
+namespace orderbook::l2 {
 
     template <typename Comp>
     class BookSideVector {
