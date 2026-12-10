@@ -13,7 +13,7 @@
 namespace orderbook {
 
     TEST(BookSideVector, HappyCaseSellSideSnapshot) {
-        BookSideVector<SellSide> bookside;
+        BookSideVector<SellSide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -49,7 +49,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, HappyCaseBuySideSnapshot) {
-        BookSideVector<BuySide> bookside;
+        BookSideVector<BuySide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -85,7 +85,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, SellSideInvalidEmpty) {
-        BookSideVector<SellSide> bookside;
+        BookSideVector<SellSide> bookside(7500);
 
         ASSERT_FALSE(bookside.isValid());
         
@@ -100,7 +100,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, BuySideInvalidEmpty) {
-        BookSideVector<BuySide> bookside;
+        BookSideVector<BuySide> bookside(7500);
 
         ASSERT_FALSE(bookside.isValid());
         
@@ -115,7 +115,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, SellSideUpdatingExistingPrice) {
-        BookSideVector<SellSide> bookside;
+        BookSideVector<SellSide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -157,7 +157,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, BuySideUpdatingExistingPrice) {
-        BookSideVector<BuySide> bookside;
+        BookSideVector<BuySide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -199,7 +199,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, SellSideUpdatingPriceToZero) {
-        BookSideVector<SellSide> bookside;
+        BookSideVector<SellSide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -239,7 +239,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, BuySideUpdatingPriceToZero) {
-        BookSideVector<BuySide> bookside;
+        BookSideVector<BuySide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -278,7 +278,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, SellSideInitSnapshotThenRecreate) {
-        BookSideVector<SellSide> bookside;
+        BookSideVector<SellSide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -333,7 +333,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, BuySideInitSnapshotThenRecreate) {
-        BookSideVector<BuySide> bookside;
+        BookSideVector<BuySide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -388,7 +388,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, SellSideRemoveLevel) {
-        BookSideVector<SellSide> bookside;
+        BookSideVector<SellSide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -426,7 +426,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, BuySideRemoveLevel) {
-        BookSideVector<BuySide> bookside;
+        BookSideVector<BuySide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -464,7 +464,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, SellSideRemoveAllLevel) {
-        BookSideVector<SellSide> bookside;
+        BookSideVector<SellSide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -499,7 +499,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, BuySideRemoveAllLevel) {
-        BookSideVector<BuySide> bookside;
+        BookSideVector<BuySide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -534,7 +534,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, SellSideBufferSmallerThanBook) {
-        BookSideVector<SellSide> bookside;
+        BookSideVector<SellSide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -561,7 +561,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, BuySideBufferSmallerThanBook) {
-        BookSideVector<BuySide> bookside;
+        BookSideVector<BuySide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -588,7 +588,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, SellSideBufferLargerThanBook) {
-        BookSideVector<SellSide> bookside;
+        BookSideVector<SellSide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
@@ -623,7 +623,7 @@ namespace orderbook {
     }
 
     TEST(BookSideVector, BuySideBufferLargerThanBook) {
-        BookSideVector<BuySide> bookside;
+        BookSideVector<BuySide> bookside(7500);
 
         bookside.set({ 3, 1 });
         bookside.set({ 2, 1 });
