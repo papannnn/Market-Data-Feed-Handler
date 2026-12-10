@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <expected>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -14,16 +16,35 @@ namespace orderbook {
     class BookSideVector {
     public:
 
-        void set(Level _) {
-
+        explicit BookSideVector(std::size_t initialSize) {
+            levels_.reserve(initialSize);
         }
 
-        void remove(Price _) {
+        void set(Level level) {
+            if (level.second == 0) { // Qty 0 means remove
+                remove(level.first);
+                return;
+            }
 
+            auto it = findPrice(level.first);
+            if (foundPrice(it, level.first)) {
+                it->second = level.second;
+                return;
+            }
+            
+            levels_.insert(it, level);
+        }
+
+        void remove(Price price) {
+            auto it = findPrice(price);
+            if (foundPrice(it, price)) {
+                levels_.erase(it);
+            }
         }
 
         void reset() {
             valid = false;
+            levels_.clear();
         }
 
         void onSnapshotEvent() {
@@ -31,11 +52,27 @@ namespace orderbook {
         }
 
         std::expected<Level, BooksideError> bestLevel() const {
-            return std::unexpected(BooksideError::BookEmpty);
+            if (!isValid()) {
+                return std::unexpected(BooksideError::BookInvalid);
+            }
+
+            if (levels_.empty()) {
+                return std::unexpected(BooksideError::BookEmpty);
+            }
+            return levels_.back();
         }        
 
-        std::expected<std::size_t, BooksideError> topNLevel(std::span<Level> _) const {
-            return std::unexpected(BooksideError::BookEmpty);
+        std::expected<std::size_t, BooksideError> topNLevel(std::span<Level> out) const {
+            if (!isValid()) {
+                return std::unexpected(BooksideError::BookInvalid);
+            }
+
+            size_t n = std::min(out.size(), levels_.size());
+            for (std::size_t i = 0; i < n; ++i) {
+                out[i] = levels_[levels_.size() - 1 - i];
+            }
+
+            return n;
         }
 
         bool isValid() const {
@@ -45,5 +82,15 @@ namespace orderbook {
     private:
         std::vector<Level> levels_;
         bool valid{false};
+
+        std::vector<Level>::iterator findPrice(Price price) {
+            return std::lower_bound(levels_.begin(), levels_.end(), price, [] (const Level& l, Price p) {
+                return Comp{}(l.first, p);
+            });
+        }
+
+        bool foundPrice(std::vector<Level>::iterator it, Price price) {
+            return it != levels_.end() && it->first == price;
+        }
     };
 }
