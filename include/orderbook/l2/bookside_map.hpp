@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <map>
 #include <expected>
@@ -13,28 +14,53 @@ namespace orderbook::l2 {
     class BookSideMap {
     public:
 
-        void set(Level _) {
+        void set(Level level) {
+            if (level.second == 0) {
+                remove(level.first);
+                return;
+            }
 
+            levels_[level.first] = level.second;
         }
 
-        void remove(Price _) {
-
+        void remove(Price price) {
+            levels_.erase(price);
         }
 
         void reset() {
-
+            valid = false;
+            levels_.clear();
         }
 
         void onSnapshotEvent() {
-
+            valid = true;
         }
 
         std::expected<Level, BooksideError> bestLevel() const {
-            return std::unexpected(BooksideError::BookInvalid);
+            if (!isValid()) {
+                return std::unexpected(BooksideError::BookInvalid);
+            }
+
+            if (levels_.empty()) {
+                return std::unexpected(BooksideError::BookEmpty);
+            }
+
+            return *levels_.rbegin();
         }
 
-        std::expected<std::size_t, BooksideError> topNLevel(std::span<Level> _) const {
-            return std::unexpected(BooksideError::BookInvalid);
+        std::expected<std::size_t, BooksideError> topNLevel(std::span<Level> out) const {
+            if (!isValid()) {
+                return std::unexpected(BooksideError::BookInvalid);
+            }
+
+            std::size_t n = std::min(out.size(), levels_.size());
+            auto it = levels_.rbegin();
+            for (std::size_t i = 0; i < n; ++i) {
+                out[i] = *it;
+                ++it;
+            }
+
+            return n;
         }
 
         bool isValid() const {
