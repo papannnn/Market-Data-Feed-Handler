@@ -13,23 +13,36 @@ namespace orderbook {
     class BookSideVector {
     public:
 
-        void set(Level level) {
+        void set(Level _) {
 
         }
 
-        void remove(Price price) {
+        void remove(Price _) {
 
+        }
+
+        void reset() {
+            valid = false;
+        }
+
+        void onSnapshotEvent() {
+            valid = true;
         }
 
         std::optional<Level> bestLevel() const {
             return std::nullopt;
         }        
 
-        std::size_t topNLevel(std::span<Level> out) const {
+        std::size_t topNLevel(std::span<Level> _) const {
+            return 0;
+        }
 
+        bool isValid() const {
+            return valid;
         }
 
     private:
         std::vector<Level> levels_;
+        bool valid{false};
     };
 }

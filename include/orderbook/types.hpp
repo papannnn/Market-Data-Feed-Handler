@@ -2,14 +2,15 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <utility>
 
 namespace orderbook {
     using Price = std::int64_t;
     using Quantity = std::int64_t;
-
-    struct Level {
-        Price price;
-        Quantity quantity;
-    };
+    using Level = std::pair<Price, Quantity>;
     static_assert(sizeof(Level) == 16);
+    
+    using BuySide = std::less<Price>;
+    using SellSide = std::greater<Price>;
 }
