@@ -11,19 +11,19 @@ namespace binance {
     public:
         
         LevelIterator begin() const {
-
+            return LevelIterator(pos_, stride_);
         }
 
         LevelIterator end() const {
-
+            return LevelIterator(pos_.subspan(size() * stride_, 0), stride_);
         }
         
         std::size_t size() const {
-
+            return cnt_;
         }
 
         bool empty() const {
-
+            return cnt_ == 0;
         }
 
     private:
