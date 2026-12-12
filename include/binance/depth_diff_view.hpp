@@ -1,8 +1,5 @@
 #pragma once
 
-#include <cstddef>
-#include <span>
-
 #include "binance/level_range.hpp"
 #include "binance/types.hpp"
 
@@ -12,15 +9,15 @@ namespace binance {
     public:
 
         RootBlock getRootBlock() const {
-
+            return rootBlock_;
         }
 
         LevelRange bids() const {
-
+            return bids_;
         }
 
         LevelRange asks() const {
-
+            return asks_;
         }
 
     private:
