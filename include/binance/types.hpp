@@ -35,4 +35,12 @@ namespace binance {
         std::array<char, 64> symbol;
     };
 
+    enum class ParseError : std::uint8_t {
+        Truncated,
+        UnknownTemplate,
+        RootBlockTooSmall,
+        EntryBlockTooSmall,
+        UnsupportedVersion
+    };
+
 }
