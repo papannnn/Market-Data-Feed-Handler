@@ -39,13 +39,18 @@ add_library(orderbook INTERFACE)
 target_include_directories(orderbook INTERFACE ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(orderbook INTERFACE fh_warnings)
 
+# ---- Binance (SBE wire types + parser, header-only) ----
+add_library(binance INTERFACE)
+target_include_directories(binance INTERFACE ${PROJECT_SOURCE_DIR}/include)
+target_link_libraries(binance INTERFACE fh_warnings orderbook)
+
 # ---- Core library ----
 # Header-only for now. When you add .cpp files under src/, change this to
 #   add_library(feed_handler STATIC src/foo.cpp ...)
 # and switch INTERFACE -> PUBLIC / PRIVATE below.
 add_library(feed_handler INTERFACE)
 target_include_directories(feed_handler INTERFACE ${PROJECT_SOURCE_DIR}/include)
-target_link_libraries(feed_handler INTERFACE fh_warnings orderbook)
+target_link_libraries(feed_handler INTERFACE fh_warnings orderbook binance)
 
 # ---- Dependencies ----
 include(FetchContent)
