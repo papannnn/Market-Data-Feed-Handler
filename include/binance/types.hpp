@@ -30,11 +30,6 @@ namespace binance {
         std::int64_t qty;
     };
 
-    struct Symbol {
-        std::uint8_t length;
-        std::array<char, 64> symbol;
-    };
-
     enum class ParseError : std::uint8_t {
         Truncated,
         UnknownTemplate,
@@ -42,5 +37,4 @@ namespace binance {
         EntryBlockTooSmall,
         UnsupportedVersion
     };
-
 }
