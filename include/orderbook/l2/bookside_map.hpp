@@ -63,6 +63,10 @@ namespace orderbook::l2 {
             return n;
         }
 
+        std::size_t size() const {
+            return levels_.size();
+        }
+
         bool isValid() const {
             return valid;
         }
