@@ -15,7 +15,6 @@ namespace orderbook::l2 {
     template <typename Comp>
     class BookSideVector {
     public:
-
         explicit BookSideVector(std::size_t initialSize) {
             levels_.reserve(initialSize);
         }
@@ -75,6 +74,10 @@ namespace orderbook::l2 {
             return n;
         }
 
+        std::size_t size() const {
+            return levels_.size();
+        }
+
         bool isValid() const {
             return valid;
         }
@@ -82,6 +85,7 @@ namespace orderbook::l2 {
     private:
         std::vector<Level> levels_;
         bool valid{false};
+
 
         std::vector<Level>::iterator findPrice(Price price) {
             return std::lower_bound(levels_.begin(), levels_.end(), price, [] (const Level& l, Price p) {
