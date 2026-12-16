@@ -45,7 +45,7 @@ namespace bench {
             Message msg;
             std::string_view hex = s.substr(space + 1);
             for (std::size_t idx = 0; idx < hex.size(); idx += 2) {
-                std::uint8_t val;
+                std::uint8_t val{};
                 const char* ptr = hex.data() + idx;
                 std::from_chars(ptr, ptr + 2, val, 16);
                 bytes.push_back(std::byte{val});
