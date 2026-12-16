@@ -9,10 +9,10 @@ FILTER ?=
 BUILD_DIR := build/$(PRESET)
 
 .DEFAULT_GOAL := help
-.PHONY: help build test asan tsan release bench clean distclean
+.PHONY: help build test asan tsan release bench clock clean distclean
 
 help:
-	@echo "make build | test | asan | tsan | release | bench | clean | distclean"
+	@echo "make build | test | asan | tsan | release | bench | clock | clean | distclean"
 	@echo "  PRESET=<debug|release|asan|tsan>  (default: debug)"
 	@echo "  FILTER=<regex>                    only run matching tests"
 	@echo "  linux-<target>                    run <target> in the Linux container, e.g. make linux-test"
@@ -38,6 +38,10 @@ release:
 
 bench: release
 	build/release/bench/fh_bench $(if $(FILTER),--benchmark_filter='$(FILTER)')
+
+clock: build/release/build.ninja
+	cmake --build --preset release --target clock_probe
+	build/release/bench/clock_probe
 
 clean:
 	rm -rf $(BUILD_DIR)
