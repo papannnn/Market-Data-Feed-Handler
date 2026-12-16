@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "orderbook/types.hpp"
@@ -14,12 +15,12 @@
 
 namespace bench {
 
-    struct CaptureData {
+    struct Message {
         std::vector<orderbook::Level> bids;
         std::vector<orderbook::Level> asks;
     };
 
-    inline CaptureData loadCapture(const std::string& path) {
+    inline std::vector<Message> loadMessage(const std::string& path) {
         std::ifstream file(path);
         if (!file) {
             throw std::runtime_error("can't open capture file: " + path);
@@ -28,7 +29,7 @@ namespace bench {
         std::string line;
         std::size_t lineNo = 0;
         std::vector<std::byte> bytes;
-        CaptureData data;
+        std::vector<Message> messages;
         while (std::getline(file, line)) {
             bytes.clear();
             if (lineNo++ <= 5) {
@@ -41,6 +42,7 @@ namespace bench {
                 throw std::runtime_error("invalid line " + line);
             }
 
+            Message msg;
             std::string_view hex = s.substr(space + 1);
             for (std::size_t idx = 0; idx < hex.size(); idx += 2) {
                 std::uint8_t val;
@@ -52,18 +54,20 @@ namespace bench {
             auto result = binance::SbeDecoder::parseDepthDiff(bytes);
             if (result) {
                 for (const auto& ask : result->asks()) {
-                    data.asks.push_back(ask);
+                    msg.asks.push_back(ask);
                 }
 
                 for (const auto& bid : result->bids()) {
-                    data.bids.push_back(bid);
+                    msg.bids.push_back(bid);
                 }
+
+                messages.push_back(std::move(msg));
             } else {
                 std::cout << "Fail to parse" << std::endl;
             }
         }
 
-        return data;
+        return messages;
     }
 
 }

@@ -10,47 +10,60 @@
 
 static void BM_BookSideVector(benchmark::State& state) {
     const char* path = std::getenv("CAPTURE_BENCH_PATH");
-    auto data = bench::loadCapture(path);
-    std::int64_t updateSize = static_cast<std::int64_t>(data.asks.size() + data.bids.size());
+    auto data = bench::loadMessage(path);
     
-    std::size_t bidLevelSize;;
-    std::size_t askLevelSize;
+    std::size_t updates = 0;
+    std::size_t bidLevelSize = 0;
+    std::size_t askLevelSize = 0;
+
+    for (const auto& msg : data) {
+        updates += msg.bids.size() + msg.asks.size();
+    }
+
     for (auto _ : state) {
         state.PauseTiming();
 
         orderbook::l2::BookSideVector<orderbook::BuySide> buySide(10000);
-        orderbook::l2::BookSideVector<orderbook::SellSide> sellSide(10000);
+        orderbook::l2::BookSideVector<orderbook::SellSide> sellSide(10000);        
 
         buySide.onSnapshotEvent();
         sellSide.onSnapshotEvent();
 
         state.ResumeTiming();
 
-        for (auto d : data.asks) {
-            sellSide.set(d);
-            askLevelSize = sellSide.size();
+        for (const bench::Message& msg : data) {
+            for (orderbook::Level lvl : msg.asks) {
+                sellSide.set(lvl);
+            }
+
+            for (orderbook::Level lvl : msg.bids) {
+                buySide.set(lvl);
+            }
         }
 
-        for (auto d : data.bids) {
-            buySide.set(d);
-            bidLevelSize = buySide.size();
-        }
+        bidLevelSize = buySide.size();
+        askLevelSize = sellSide.size();
 
         benchmark::DoNotOptimize(sellSide.bestLevel());
         benchmark::DoNotOptimize(buySide.bestLevel());
     }
-    state.SetItemsProcessed(state.iterations() * updateSize);
+    state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(updates));
     state.counters["bid_levels"] = static_cast<double>(bidLevelSize);
     state.counters["ask_levels"] = static_cast<double>(askLevelSize);
 }
 
 static void BM_BookSideMap(benchmark::State& state) {
     const char* path = std::getenv("CAPTURE_BENCH_PATH");
-    auto data = bench::loadCapture(path);
-    std::int64_t updateSize = static_cast<std::int64_t>(data.asks.size() + data.bids.size());
+    auto data = bench::loadMessage(path);
+    
+    std::size_t updates = 0;
+    std::size_t bidLevelSize = 0;
+    std::size_t askLevelSize = 0;
 
-    std::size_t bidLevelSize;;
-    std::size_t askLevelSize;
+    for (const auto& msg : data) {
+        updates += msg.bids.size() + msg.asks.size();
+    }
+
     for (auto _ : state) {
         state.PauseTiming();
 
@@ -62,21 +75,23 @@ static void BM_BookSideMap(benchmark::State& state) {
 
         state.ResumeTiming();
 
-        for (auto d : data.asks) {
-            sellSide.set(d);
-            askLevelSize = sellSide.size();
+        for (const bench::Message& msg : data) {
+            for (orderbook::Level lvl : msg.asks) {
+                sellSide.set(lvl);
+            }
+
+            for (orderbook::Level lvl : msg.bids) {
+                buySide.set(lvl);
+            }
         }
 
-        for (auto d : data.bids) {
-            buySide.set(d);
-            bidLevelSize = buySide.size();
-        }
+        bidLevelSize = buySide.size();
+        askLevelSize = sellSide.size();
 
         benchmark::DoNotOptimize(sellSide.bestLevel());
         benchmark::DoNotOptimize(buySide.bestLevel());
     }
-    state.SetItemsProcessed(state.iterations() * updateSize);
-    
+    state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(updates));
     state.counters["bid_levels"] = static_cast<double>(bidLevelSize);
     state.counters["ask_levels"] = static_cast<double>(askLevelSize);
 }
