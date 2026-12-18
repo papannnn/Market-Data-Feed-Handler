@@ -3,6 +3,7 @@
 #include <print>
 
 #include "capture_loader.hpp"
+#include "ladder_config.hpp"
 
 #include "orderbook/l2/bookside_ladder.hpp"
 #include "orderbook/l2/bookside_map.hpp"
@@ -13,8 +14,8 @@ int main () {
     const char* path = std::getenv("CAPTURE_BENCH_PATH");
     auto data = bench::loadMessage(path);
 
-    orderbook::l2::BookSideLadder<orderbook::BuySide, 131072> buySideLadder(4'760'000'000'000, 1'000'000);
-    orderbook::l2::BookSideLadder<orderbook::SellSide, 131072> sellSideLadder(4'760'000'000'000, 1'000'000);
+    orderbook::l2::BookSideLadder<orderbook::BuySide, bench::kLadderSlots> buySideLadder(bench::kLadderBase, bench::kLadderTick);
+    orderbook::l2::BookSideLadder<orderbook::SellSide, bench::kLadderSlots> sellSideLadder(bench::kLadderBase, bench::kLadderTick);
 
     orderbook::l2::BookSideMap<orderbook::BuySide> buySideMap;
     orderbook::l2::BookSideMap<orderbook::SellSide> sellSideMap;

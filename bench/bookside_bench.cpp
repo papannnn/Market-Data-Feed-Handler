@@ -3,6 +3,7 @@
 #include <cstdlib>
 
 #include "capture_loader.hpp"
+#include "ladder_config.hpp"
 
 #include "orderbook/l2/bookside_ladder.hpp"
 #include "orderbook/l2/bookside_map.hpp"
@@ -112,8 +113,8 @@ static void BM_BookSideLadder(benchmark::State& state) {
     for (auto _ : state) {
         state.PauseTiming();
 
-        orderbook::l2::BookSideLadder<orderbook::BuySide, 131072> buySide(4'760'000'000'000, 1'000'000);
-        orderbook::l2::BookSideLadder<orderbook::SellSide, 131072> sellSide(4'760'000'000'000, 1'000'000);
+        orderbook::l2::BookSideLadder<orderbook::BuySide, bench::kLadderSlots> buySide(bench::kLadderBase, bench::kLadderTick);
+        orderbook::l2::BookSideLadder<orderbook::SellSide, bench::kLadderSlots> sellSide(bench::kLadderBase, bench::kLadderTick);
 
         buySide.onSnapshotEvent();
         sellSide.onSnapshotEvent();
