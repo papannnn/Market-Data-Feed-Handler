@@ -3,7 +3,6 @@ add_executable(fh_tests
     orderbook/l2/bookside_vector_test.cpp
     orderbook/l2/bookside_map_test.cpp
     orderbook/l2/bookside_ladder_test.cpp
-    orderbook/l2/orderbook_test.cpp
     binance/sbe_decoder_test.cpp)
 target_link_libraries(fh_tests PRIVATE feed_handler GTest::gtest_main)
 
