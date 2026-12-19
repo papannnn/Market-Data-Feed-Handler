@@ -19,6 +19,12 @@ namespace orderbook::l2 {
 
         BookSideLadder(Price base, Price tick): levels_(Slots), base_{base}, tick_{tick} { }
 
+        BookSideLadder(const BookSideLadder& that) = delete;
+        BookSideLadder& operator=(const BookSideLadder& that) = delete;
+
+        BookSideLadder(BookSideLadder&& that) = default;
+        BookSideLadder& operator=(BookSideLadder&& that) = default;
+
         void set(Level level) {
             if (level.second == 0) {
                 remove(level.first);
