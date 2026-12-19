@@ -36,7 +36,7 @@ int main () {
     }
 
     median = deltas[N / 2];
-    p99 = deltas[999'000];
+    p99 = deltas[990'000];
     maxVal = deltas[N - 1];
 
     std::print("zeroCnt: {}\n", zeroCnt);
