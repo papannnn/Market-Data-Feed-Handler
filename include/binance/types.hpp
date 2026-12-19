@@ -37,4 +37,10 @@ namespace binance {
         EntryBlockTooSmall,
         UnsupportedVersion
     };
+
+    enum class SequenceStatus : std::uint8_t {
+        Gap,
+        Drop,
+        Apply
+    };
 }
