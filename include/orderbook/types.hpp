@@ -18,4 +18,8 @@ namespace orderbook {
         BookEmpty, BookInvalid
     };
 
+    enum class Side : std::uint8_t {
+        Ask, Bid
+    };
+
 }
