@@ -8,7 +8,7 @@ namespace binance {
     class DepthDiffView {
     public:
 
-        RootBlock getRootBlock() const {
+        DiffRootBlock getRootBlock() const {
             return rootBlock_;
         }
 
@@ -21,9 +21,9 @@ namespace binance {
         }
 
     private:
-        DepthDiffView(LevelRange bids, LevelRange asks, RootBlock rootBlock): rootBlock_{rootBlock}, bids_{bids}, asks_{asks} {}
+        DepthDiffView(LevelRange bids, LevelRange asks, DiffRootBlock rootBlock): rootBlock_{rootBlock}, bids_{bids}, asks_{asks} {}
 
-        RootBlock rootBlock_;
+        DiffRootBlock rootBlock_;
         LevelRange bids_;
         LevelRange asks_;
         friend class SbeDecoder;

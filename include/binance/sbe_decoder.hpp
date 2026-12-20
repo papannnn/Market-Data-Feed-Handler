@@ -43,7 +43,7 @@ namespace binance {
                 return std::unexpected(ParseError::Truncated);
             }
 
-            RootBlock rootBlock;
+            DiffRootBlock rootBlock;
             rootBlock.eventTime = read<std::int64_t>(currBuffer.data());
             rootBlock.firstBookUpdateId = read<std::int64_t>(currBuffer.data() + 8);
             rootBlock.lastBookUpdateId = read<std::int64_t>(currBuffer.data() + 16);
@@ -51,7 +51,7 @@ namespace binance {
             rootBlock.qtyExponent = read<std::int8_t>(currBuffer.data() + 25);
             
             currBuffer = currBuffer.subspan(messageHeader.blockLength);
-            if (currBuffer.size() < sizeof(GroupHeader)) {
+            if (currBuffer.size() < DIFF_GROUP_HEADER_SIZE) {
                 return std::unexpected(ParseError::Truncated);
             }
 
@@ -61,7 +61,7 @@ namespace binance {
             if (bidsHeader.blockLength < sizeof(LevelEntry)) {
                 return std::unexpected(ParseError::EntryBlockTooSmall);
             }
-            currBuffer = currBuffer.subspan(sizeof(GroupHeader));
+            currBuffer = currBuffer.subspan(DIFF_GROUP_HEADER_SIZE);
 
             std::size_t bidsSize = std::size_t{bidsHeader.blockLength} * bidsHeader.numInGroup;
             if (currBuffer.size() < bidsSize) {
@@ -71,7 +71,7 @@ namespace binance {
             LevelRange bidsRange{currBuffer, bidsHeader.numInGroup, bidsHeader.blockLength};
             currBuffer = currBuffer.subspan(bidsSize);
 
-            if (currBuffer.size() < sizeof(GroupHeader)) {
+            if (currBuffer.size() < DIFF_GROUP_HEADER_SIZE) {
                 return std::unexpected(ParseError::Truncated);
             }
 
@@ -82,7 +82,7 @@ namespace binance {
                 return std::unexpected(ParseError::EntryBlockTooSmall);
             }
 
-            currBuffer = currBuffer.subspan(sizeof(GroupHeader));
+            currBuffer = currBuffer.subspan(DIFF_GROUP_HEADER_SIZE);
 
             std::size_t asksSize = std::size_t{asksHeader.blockLength} * asksHeader.numInGroup;
             if (currBuffer.size() < asksSize) {

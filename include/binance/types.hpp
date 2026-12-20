@@ -12,7 +12,7 @@ namespace binance {
         std::uint16_t version;
     };
 
-    struct RootBlock {
+    struct DiffRootBlock {
         std::int64_t eventTime;
         std::int64_t firstBookUpdateId;
         std::int64_t lastBookUpdateId;
@@ -22,7 +22,7 @@ namespace binance {
 
     struct GroupHeader {
         std::uint16_t blockLength;
-        std::uint16_t numInGroup;
+        std::uint32_t numInGroup;
     };
 
     struct LevelEntry {
