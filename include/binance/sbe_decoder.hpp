@@ -6,6 +6,7 @@
 
 #include "binance/consts.hpp"
 #include "binance/depth_diff_view.hpp"
+#include "binance/depth_snapshot_view.hpp"
 #include "binance/helper.hpp"
 #include "binance/types.hpp"
 
@@ -13,6 +14,10 @@ namespace binance {
 
     class SbeDecoder {
     public:
+
+        static std::expected<DepthSnapshotView, ParseError> parseDepthSnapshot([[maybe_unused]] std::span<const std::byte> buffer) {
+            return std::unexpected{ParseError::UnsupportedVersion};
+        }
 
         static std::expected<DepthDiffView, ParseError>  parseDepthDiff(std::span<const std::byte> buffer) {
             std::span<const std::byte> currBuffer = buffer;
