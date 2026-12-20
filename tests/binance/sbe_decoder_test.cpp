@@ -34,7 +34,7 @@ namespace binance {
         auto result = SbeDecoder::parseDepthDiff(std::as_bytes(std::span{kThreeAsks}));
         ASSERT_TRUE(result.has_value());
 
-        RootBlock root = result->getRootBlock();
+        DiffRootBlock root = result->getRootBlock();
         ASSERT_EQ(std::int64_t{1796909624294280}, root.eventTime);
         ASSERT_EQ(std::int64_t{105069539807}, root.firstBookUpdateId);
         ASSERT_EQ(std::int64_t{105069539807}, root.lastBookUpdateId);
@@ -96,7 +96,7 @@ namespace binance {
         auto result = SbeDecoder::parseDepthDiff(std::as_bytes(std::span{kStride24}));
         ASSERT_TRUE(result.has_value());
         
-        RootBlock root = result->getRootBlock();
+        DiffRootBlock root = result->getRootBlock();
         ASSERT_EQ(std::int64_t{1796909624294280}, root.eventTime);
         ASSERT_EQ(std::int64_t{105069539807}, root.firstBookUpdateId);
         ASSERT_EQ(std::int64_t{105069539807}, root.lastBookUpdateId);
@@ -150,7 +150,7 @@ namespace binance {
         auto result = SbeDecoder::parseDepthDiff(std::as_bytes(std::span{kRootBlock30}));
         ASSERT_TRUE(result.has_value());
 
-        RootBlock root = result->getRootBlock();
+        DiffRootBlock root = result->getRootBlock();
         ASSERT_EQ(std::int64_t{1796909624294280}, root.eventTime);
         ASSERT_EQ(std::int64_t{105069539807}, root.firstBookUpdateId);
         ASSERT_EQ(std::int64_t{105069539807}, root.lastBookUpdateId);
