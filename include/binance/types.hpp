@@ -20,6 +20,12 @@ namespace binance {
         std::int8_t qtyExponent;
     };
 
+    struct SnapshotRootBlock {
+        std::int64_t lastUpdateId;
+        std::int8_t priceExponent;
+        std::int8_t qtyExponent;
+    };
+
     struct GroupHeader {
         std::uint16_t blockLength;
         std::uint32_t numInGroup;
@@ -35,7 +41,8 @@ namespace binance {
         UnknownTemplate,
         RootBlockTooSmall,
         EntryBlockTooSmall,
-        UnsupportedVersion
+        UnsupportedVersion,
+        UnknownSchema
     };
 
     enum class SequenceStatus : std::uint8_t {
