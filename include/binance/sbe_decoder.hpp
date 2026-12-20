@@ -8,6 +8,7 @@
 #include "binance/depth_diff_view.hpp"
 #include "binance/depth_snapshot_view.hpp"
 #include "binance/helper.hpp"
+#include "binance/level_range.hpp"
 #include "binance/types.hpp"
 
 namespace binance {
@@ -25,11 +26,7 @@ namespace binance {
                 return std::unexpected(ParseError::Truncated);
             }
 
-            MessageHeader messageHeader;
-            messageHeader.blockLength = read<std::uint16_t>(currBuffer.data());
-            messageHeader.templateId = read<std::uint16_t>(currBuffer.data() + 2);
-            messageHeader.schemaId = read<std::uint16_t>(currBuffer.data() + 4);
-            messageHeader.version = read<std::uint16_t>(currBuffer.data() + 6);
+            MessageHeader messageHeader = parseMessageHeader(currBuffer);
 
             if (messageHeader.templateId != SUPPORTED_TEMPLATE_ID) {
                 return std::unexpected(ParseError::UnknownTemplate);
@@ -43,11 +40,57 @@ namespace binance {
                 return std::unexpected(ParseError::RootBlockTooSmall);
             }
 
-            currBuffer = currBuffer.subspan(sizeof(MessageHeader));
             if (currBuffer.size() < messageHeader.blockLength) {
                 return std::unexpected(ParseError::Truncated);
             }
 
+            DiffRootBlock rootBlock = parseDiffRootBlock(messageHeader, currBuffer);
+            if (currBuffer.size() < DIFF_GROUP_HEADER_SIZE) {
+                return std::unexpected(ParseError::Truncated);
+            }
+
+            GroupHeader bidsHeader = parseGroupHeader<std::uint16_t, std::uint16_t>(currBuffer, DIFF_GROUP_HEADER_SIZE);
+            if (bidsHeader.blockLength < sizeof(LevelEntry)) {
+                return std::unexpected(ParseError::EntryBlockTooSmall);
+            }
+
+            std::size_t bidsSize = std::size_t{bidsHeader.blockLength} * bidsHeader.numInGroup;
+            if (currBuffer.size() < bidsSize) {
+                return std::unexpected(ParseError::Truncated);
+            }
+
+            LevelRange bidsRange = parseLevelRange(currBuffer, bidsHeader, bidsSize);
+            if (currBuffer.size() < DIFF_GROUP_HEADER_SIZE) {
+                return std::unexpected(ParseError::Truncated);
+            }
+
+            GroupHeader asksHeader = parseGroupHeader<std::uint16_t, std::uint16_t>(currBuffer, DIFF_GROUP_HEADER_SIZE);
+            if (asksHeader.blockLength < sizeof(LevelEntry)) {
+                return std::unexpected(ParseError::EntryBlockTooSmall);
+            }
+
+            std::size_t asksSize = std::size_t{asksHeader.blockLength} * asksHeader.numInGroup;
+            if (currBuffer.size() < asksSize) {
+                return std::unexpected(ParseError::Truncated);
+            }
+
+            LevelRange asksRange = parseLevelRange(currBuffer, asksHeader, asksSize);
+            return DepthDiffView{bidsRange, asksRange, rootBlock};
+        }
+    
+    private:
+        static MessageHeader parseMessageHeader(std::span<const std::byte>& currBuffer) {
+            MessageHeader messageHeader;
+            messageHeader.blockLength = read<std::uint16_t>(currBuffer.data());
+            messageHeader.templateId = read<std::uint16_t>(currBuffer.data() + 2);
+            messageHeader.schemaId = read<std::uint16_t>(currBuffer.data() + 4);
+            messageHeader.version = read<std::uint16_t>(currBuffer.data() + 6);
+            
+            currBuffer = currBuffer.subspan(sizeof(MessageHeader));
+            return messageHeader;
+        }
+
+        static DiffRootBlock parseDiffRootBlock(const MessageHeader& messageHeader, std::span<const std::byte>& currBuffer) {
             DiffRootBlock rootBlock;
             rootBlock.eventTime = read<std::int64_t>(currBuffer.data());
             rootBlock.firstBookUpdateId = read<std::int64_t>(currBuffer.data() + 8);
@@ -56,50 +99,23 @@ namespace binance {
             rootBlock.qtyExponent = read<std::int8_t>(currBuffer.data() + 25);
             
             currBuffer = currBuffer.subspan(messageHeader.blockLength);
-            if (currBuffer.size() < DIFF_GROUP_HEADER_SIZE) {
-                return std::unexpected(ParseError::Truncated);
-            }
-
-            GroupHeader bidsHeader;
-            bidsHeader.blockLength = read<std::uint16_t>(currBuffer.data());
-            bidsHeader.numInGroup = read<std::uint16_t>(currBuffer.data() + 2);
-            if (bidsHeader.blockLength < sizeof(LevelEntry)) {
-                return std::unexpected(ParseError::EntryBlockTooSmall);
-            }
-            currBuffer = currBuffer.subspan(DIFF_GROUP_HEADER_SIZE);
-
-            std::size_t bidsSize = std::size_t{bidsHeader.blockLength} * bidsHeader.numInGroup;
-            if (currBuffer.size() < bidsSize) {
-                return std::unexpected(ParseError::Truncated);
-            }
-
-            LevelRange bidsRange{currBuffer, bidsHeader.numInGroup, bidsHeader.blockLength};
-            currBuffer = currBuffer.subspan(bidsSize);
-
-            if (currBuffer.size() < DIFF_GROUP_HEADER_SIZE) {
-                return std::unexpected(ParseError::Truncated);
-            }
-
-            GroupHeader asksHeader;
-            asksHeader.blockLength = read<std::uint16_t>(currBuffer.data());
-            asksHeader.numInGroup = read<std::uint16_t>(currBuffer.data() + 2);
-            if (asksHeader.blockLength < sizeof(LevelEntry)) {
-                return std::unexpected(ParseError::EntryBlockTooSmall);
-            }
-
-            currBuffer = currBuffer.subspan(DIFF_GROUP_HEADER_SIZE);
-
-            std::size_t asksSize = std::size_t{asksHeader.blockLength} * asksHeader.numInGroup;
-            if (currBuffer.size() < asksSize) {
-                return std::unexpected(ParseError::Truncated);
-            }
-
-            LevelRange asksRange{currBuffer, asksHeader.numInGroup, asksHeader.blockLength};
-            currBuffer = currBuffer.subspan(asksSize);
-
-            return DepthDiffView{bidsRange, asksRange, rootBlock};
+            return rootBlock;
         }
 
+        template <typename BlockLengthType, typename NumInGroupType>
+        static GroupHeader parseGroupHeader(std::span<const std::byte>& currBuffer, std::size_t groupHeaderSize) {
+            GroupHeader groupHeader;
+            groupHeader.blockLength = read<BlockLengthType>(currBuffer.data());
+            groupHeader.numInGroup = read<NumInGroupType>(currBuffer.data() + 2);
+            currBuffer = currBuffer.subspan(groupHeaderSize);
+            return groupHeader;
+        }
+
+        static LevelRange parseLevelRange(std::span<const std::byte>& currBuffer, const GroupHeader& groupHeader, std::size_t entrySize) {
+            LevelRange levelRange{currBuffer, groupHeader.numInGroup, groupHeader.blockLength};
+            currBuffer = currBuffer.subspan(entrySize);
+            return levelRange;
+        }
     };
 
 }
