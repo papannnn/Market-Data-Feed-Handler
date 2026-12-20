@@ -539,4 +539,18 @@ namespace binance {
         ASSERT_FALSE(result.has_value());
         ASSERT_EQ(ParseError::Truncated, result.error());
     }
+
+    TEST(BinanceSBEDecoderSnapshotTest, ErrorCaseAsksHeaderCut) {
+        constexpr unsigned char kAsksHeaderCut[] = {
+            0x0a, 0x00, 0xc8, 0x00, 0x03, 0x00, 0x06, 0x00,   // header: blockLength 10, templateId 200, schemaId 3, version 6
+            0x36, 0xb2, 0x96, 0x9c, 0x18, 0x00, 0x00, 0x00,   // lastUpdateId 105706336822
+            0xf8, 0xf8,                                       // priceExponent -8, qtyExponent -8
+            0x10, 0x00, 0x00, 0x00, 0x00, 0x00,               // bids: blockLength 16, numInGroup 0
+            0x10, 0x00, 0x00, 0x00,                           // <-- asks: only 4 of 6 header bytes
+        };
+
+        auto result = SbeDecoder::parseDepthSnapshot(std::as_bytes(std::span{kAsksHeaderCut}));
+        ASSERT_FALSE(result.has_value());
+        ASSERT_EQ(ParseError::Truncated, result.error());
+    }
 }

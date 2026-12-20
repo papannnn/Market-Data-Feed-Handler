@@ -16,8 +16,65 @@ namespace binance {
     class SbeDecoder {
     public:
 
-        static std::expected<DepthSnapshotView, ParseError> parseDepthSnapshot([[maybe_unused]] std::span<const std::byte> buffer) {
-            return std::unexpected{ParseError::UnsupportedVersion};
+        static std::expected<DepthSnapshotView, ParseError> parseDepthSnapshot(std::span<const std::byte> buffer) {
+            std::span<const std::byte> currBuffer = buffer;
+            if (currBuffer.size() < 8) {
+                return std::unexpected(ParseError::Truncated);
+            }
+
+            MessageHeader messageHeader = parseMessageHeader(currBuffer);
+            if (messageHeader.templateId != SUPPORTED_SNAPSHOT_TEMPLATE_ID) {
+                return std::unexpected(ParseError::UnknownTemplate);
+            }
+
+            if (messageHeader.version != SUPPORTED_SNAPSHOT_VERSION) {
+                return std::unexpected(ParseError::UnsupportedVersion);
+            }
+
+            if (messageHeader.schemaId != SUPPORTED_SNAPSHOT_SCHEMA_ID) {
+                return std::unexpected(ParseError::UnknownSchema);
+            }
+
+            if (messageHeader.blockLength < SNAPSHOT_ROOT_BLOCK_LENGTH) {
+                return std::unexpected(ParseError::RootBlockTooSmall);
+            }
+
+            if (currBuffer.size() < messageHeader.blockLength) {
+                return std::unexpected(ParseError::Truncated);
+            }
+
+            SnapshotRootBlock rootBlock = parseSnapshotRootBlock(messageHeader, currBuffer);
+            if (currBuffer.size() < SNAPSHOT_GROUP_HEADER_SIZE) {
+                return std::unexpected(ParseError::Truncated);
+            }
+
+            GroupHeader bidsHeader = parseGroupHeader<std::uint16_t, std::uint32_t>(currBuffer, SNAPSHOT_GROUP_HEADER_SIZE);
+            if (bidsHeader.blockLength < sizeof(LevelEntry)) {
+                return std::unexpected(ParseError::EntryBlockTooSmall);
+            }
+
+            std::size_t bidsSize = std::size_t{bidsHeader.blockLength} * bidsHeader.numInGroup;
+            if (currBuffer.size() < bidsSize) {
+                return std::unexpected(ParseError::Truncated);
+            }
+
+            LevelRange bidsRange = parseLevelRange(currBuffer, bidsHeader, bidsSize);
+            if (currBuffer.size() < SNAPSHOT_GROUP_HEADER_SIZE) {
+                return std::unexpected(ParseError::Truncated);
+            }
+
+            GroupHeader asksHeader = parseGroupHeader<std::uint16_t, std::uint32_t>(currBuffer, SNAPSHOT_GROUP_HEADER_SIZE);
+            if (asksHeader.blockLength < sizeof(LevelEntry)) {
+                return std::unexpected(ParseError::EntryBlockTooSmall);
+            }
+
+            std::size_t asksSize = std::size_t{asksHeader.blockLength} * asksHeader.numInGroup;
+            if (currBuffer.size() < asksSize) {
+                return std::unexpected(ParseError::Truncated);
+            }
+
+            LevelRange asksRange = parseLevelRange(currBuffer, asksHeader, asksSize);
+            return DepthSnapshotView{rootBlock, bidsRange, asksRange};
         }
 
         static std::expected<DepthDiffView, ParseError>  parseDepthDiff(std::span<const std::byte> buffer) {
@@ -98,6 +155,16 @@ namespace binance {
             rootBlock.priceExponent = read<std::int8_t>(currBuffer.data() + 24);
             rootBlock.qtyExponent = read<std::int8_t>(currBuffer.data() + 25);
             
+            currBuffer = currBuffer.subspan(messageHeader.blockLength);
+            return rootBlock;
+        }
+
+        static SnapshotRootBlock parseSnapshotRootBlock(const MessageHeader& messageHeader, std::span<const std::byte>& currBuffer) {
+            SnapshotRootBlock rootBlock;
+            rootBlock.lastUpdateId = read<std::int64_t>(currBuffer.data());
+            rootBlock.priceExponent = read<std::int8_t>(currBuffer.data() + 8);
+            rootBlock.qtyExponent = read<std::int8_t>(currBuffer.data() + 9);
+
             currBuffer = currBuffer.subspan(messageHeader.blockLength);
             return rootBlock;
         }
