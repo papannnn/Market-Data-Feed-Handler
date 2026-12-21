@@ -12,8 +12,18 @@ namespace orderbook::l2 {
     public:
         explicit BookSink(Orderbook<Slots>& orderbook): orderbook_{orderbook} {}
 
-        void push([[maybe_unused]] const BookEvent& event) {
-
+        void push(const BookEvent& event) {
+            switch (event.type) {
+            case orderbook::BookEventType::Reset:
+                orderbook_.reset();
+                break;
+            case orderbook::BookEventType::SetLevel:
+                orderbook_.set(event.side, { event.price, event.qty });
+                break;
+            case orderbook::BookEventType::SnapshotEnd:
+                orderbook_.onSnapshotEvent();
+                break;
+            }
         }
 
     private:
