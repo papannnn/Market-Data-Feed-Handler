@@ -1,5 +1,6 @@
 #pragma once
 
+#include <concepts>
 #include <cstdint>
 
 #include "orderbook/types.hpp"
@@ -19,6 +20,11 @@ namespace orderbook {
         Quantity qty{0};
 
         bool operator==(const BookEvent&) const = default;
+    };
+
+    template <typename T>
+    concept BookEventSink = requires (T& sink, const BookEvent& event) {
+        { sink.push(event) } -> std::same_as<void>;
     };
 
 }
