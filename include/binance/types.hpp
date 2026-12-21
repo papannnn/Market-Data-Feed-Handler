@@ -42,7 +42,8 @@ namespace binance {
         RootBlockTooSmall,
         EntryBlockTooSmall,
         UnsupportedVersion,
-        UnknownSchema
+        UnknownSchema,
+        ExponentMismatched
     };
 
     enum class SequenceStatus : std::uint8_t {
