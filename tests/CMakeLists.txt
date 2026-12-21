@@ -4,6 +4,7 @@ add_executable(fh_tests
     orderbook/l2/bookside_map_test.cpp
     orderbook/l2/bookside_ladder_test.cpp
     orderbook/l2/orderbook_test.cpp
+    orderbook/l2/book_sink_test.cpp
     binance/sbe_decoder_test.cpp
     binance/sbe_decoder_snapshot_test.cpp
     binance/sequence_rules_test.cpp
