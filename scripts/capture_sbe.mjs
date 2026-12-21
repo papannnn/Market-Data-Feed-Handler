@@ -11,8 +11,12 @@
 //   <recv_unix_us> <sbe_payload_hex>
 // recv_unix_us = local wall-clock receive time in microseconds since the Unix epoch.
 // sbe_payload_hex = the full binary WebSocket message (SBE header + body), lowercase hex.
+//
+// Also saves a REST depth snapshot (raw SBE bytes, limit 5000) next to the capture, fetched after the
+// first stream message arrives, so a replay can start from it:
+//   <capture>.snapshot.bin
 
-import { createWriteStream, existsSync, mkdirSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -69,6 +73,30 @@ let bytes = 0;
 const byTemplate = new Map();
 let finished = false;
 
+// ---- REST snapshots ----
+const SNAPSHOT_URL = `https://api.binance.com/api/v3/depth?symbol=${symbol.toUpperCase()}&limit=5000`;
+const SNAPSHOT_TEMPLATE_ID = 200;
+const DIFF_TEMPLATE_ID = 10003;
+const snapshotPath = outPath.replace(/\.txt$/, "") + ".snapshot.bin";
+let snapshotId = null;      // lastUpdateId of the saved snapshot
+let firstUpdate = null;     // [firstBookUpdateId, lastBookUpdateId] of the first stream message
+
+async function saveSnapshot() {
+    try {
+        const res = await fetch(SNAPSHOT_URL, { headers: { "Accept": "application/sbe", "X-MBX-SBE": "3:6" } });
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (!res.ok) throw new Error(`HTTP ${res.status}: ${buf.toString("utf8", 0, 200)}`);
+        if (buf.length < 16 || buf.readUInt16LE(2) !== SNAPSHOT_TEMPLATE_ID) {
+            throw new Error(`not an SBE depth snapshot (${buf.length} bytes)`);
+        }
+        writeFileSync(snapshotPath, buf);
+        snapshotId = buf.readBigInt64LE(8);
+        console.error(`snapshot: lastUpdateId ${snapshotId}, ${buf.length} bytes -> ${snapshotPath}`);
+    } catch (e) {
+        console.error(`snapshot failed: ${e.message}`);
+    }
+}
+
 const ws = new WebSocket(url, { headers: { "X-MBX-APIKEY": apiKey } });
 ws.binaryType = "arraybuffer";
 
@@ -86,6 +114,14 @@ ws.onmessage = (event) => {
     if (buf.length >= 4) {
         const templateId = buf.readUInt16LE(2);
         byTemplate.set(templateId, (byTemplate.get(templateId) ?? 0) + 1);
+        if (templateId === DIFF_TEMPLATE_ID && buf.length >= 32) {
+            const first = buf.readBigInt64LE(16);
+            const last = buf.readBigInt64LE(24);
+            if (firstUpdate === null) {
+                firstUpdate = [first, last];
+                saveSnapshot();
+            }
+        }
     }
 };
 
@@ -107,8 +143,17 @@ function finish(code = 0) {
         const templates = [...byTemplate].map(([id, n]) => `${id}=${n}`).join(", ") || "none";
         console.error(`wrote ${messages} messages (${bytes} payload bytes) to ${outPath}`);
         console.error(`templateId counts: ${templates}`);
+        reportSnapshots();
         process.exit(code);
     });
+}
+
+function reportSnapshots() {
+    if (firstUpdate && snapshotId !== null) {
+        const ok = firstUpdate[0] <= snapshotId + 1n;
+        console.error(`first update ${firstUpdate[0]}-${firstUpdate[1]}, snapshot ${snapshotId}: ` +
+            (ok ? "ok, no updates missing before the snapshot" : "GAP: the snapshot is older than the first update"));
+    }
 }
 
 const timer = setTimeout(() => finish(0), duration * 1000);
