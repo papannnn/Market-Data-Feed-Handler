@@ -3,7 +3,6 @@
 #   make test FILTER=BookSide      only tests matching a regex
 #   make asan / make tsan          tests under sanitizers
 #   make bench                     build release + run benchmarks
-#   make linux-test                run any target inside the Linux container
 PRESET ?= debug
 FILTER ?=
 BUILD_DIR := build/$(PRESET)
@@ -15,7 +14,6 @@ help:
 	@echo "make build | test | asan | tsan | release | bench | clock | diff | clean | distclean"
 	@echo "  PRESET=<debug|release|asan|tsan>  (default: debug)"
 	@echo "  FILTER=<regex>                    only run matching tests"
-	@echo "  linux-<target>                    run <target> in the Linux container, e.g. make linux-test"
 
 # Configure once per preset; ninja re-runs CMake by itself when CMakeLists change.
 build/%/build.ninja:
@@ -53,6 +51,3 @@ clean:
 distclean:
 	rm -rf build
 
-# Run any target inside the Linux (GCC 14) container: make linux-test, make linux-asan, ...
-linux-%:
-	scripts/dev.sh make $* PRESET=$(PRESET) FILTER='$(FILTER)'
