@@ -2,6 +2,8 @@
 #include "binance/types.hpp"
 #include "orderbook/l2/book_sink.hpp"
 #include "orderbook/l2/orderbook.hpp"
+#include "orderbook/types.hpp"
+#include <array>
 #include <boost/beast/core/flat_buffer.hpp>
 #include <boost/beast/websocket/rfc6455.hpp>
 #include <boost/beast/websocket/stream_base.hpp>
@@ -58,6 +60,39 @@ std::vector<std::byte> fetchSnapshot(boost::asio::io_context& io, boost::asio::s
     }
 
     return std::move(res.body());
+}
+
+template <std::size_t Slots>
+void drawBook(const orderbook::l2::Orderbook<Slots>& book) {
+    // move the cursor to the top-left corner
+    // clear the whole screen
+    std::cout << "\x1b[H\x1b[2J";
+
+    bool valid = book.isValid();
+    if (!valid) {
+        std::cout << "Book not valid" << std::endl;
+        return;
+    }
+
+    std::array<orderbook::Level, 10> top5Bids;
+    std::array<orderbook::Level, 10> top5Asks;
+    auto nBids = book.topNBid(top5Bids);
+    auto nAsks = book.topNAsk(top5Asks);
+
+    auto bestAsk = book.bestAsk();
+    auto bestBid = book.bestBid();
+    double spread = (static_cast<double>(bestAsk->first) / 1e8) - (static_cast<double>(bestBid->first) / 1e8);
+
+    std::cout << "    PRICE    QTY" << std::endl;
+    for (std::size_t i = *nAsks; i-- > 0;) {
+        std::cout << "ASK " << std::fixed << std::setprecision(2) << static_cast<double>(top5Asks[i].first) / 1e8 << " " << std::setprecision(5) << static_cast<double>(top5Asks[i].second) / 1e8 << std::endl;
+    }
+
+    std::cout << std::fixed << std::setprecision(2) << "  ---spread " << spread << "---" << std::endl;
+
+    for (std::size_t i = 0; i < *nBids; ++i) {
+        std::cout << "BID " << std::fixed << std::setprecision(2) << static_cast<double>(top5Bids[i].first) / 1e8 << " " << std::setprecision(5) << static_cast<double>(top5Bids[i].second) / 1e8 << std::endl;
+    }
 }
 
 int main() {
@@ -134,11 +169,7 @@ int main() {
         }
 
         if (*diff == binance::SequenceStatus::Apply) {
-            auto bestBid = orderbook.bestBid();
-            auto bestAsk = orderbook.bestAsk();
-            if (bestBid && bestAsk) {
-                std::cout << std::fixed << std::setprecision(2) << (static_cast<double>(bestAsk->first) / 1e8) << " " << static_cast<double>(bestBid->first) / 1e8 << std::endl;
-            }
+            drawBook(orderbook);
         } else if (*diff == binance::SequenceStatus::Gap) {
             std::cout << "Gap, fetching a new snapshot" << std::endl;
             snapshotBuf = fetchSnapshot(io, ctx);
