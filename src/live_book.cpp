@@ -1,5 +1,4 @@
 #include "binance/feed_handler.hpp"
-#include "binance/sbe_decoder.hpp"
 #include "binance/types.hpp"
 #include "orderbook/l2/book_sink.hpp"
 #include "orderbook/l2/orderbook.hpp"
@@ -31,6 +30,35 @@
 #include <boost/beast/ssl.hpp>
 #include <boost/beast/websocket.hpp>
 #include <boost/beast/websocket/ssl.hpp>
+#include <vector>
+
+std::vector<std::byte> fetchSnapshot(boost::asio::io_context& io, boost::asio::ssl::context& ctx) {
+    boost::asio::ip::tcp::resolver resolver{io};
+    boost::asio::ssl::stream<boost::asio::ip::tcp::socket> rest{io, ctx};
+    const char* snapshotHost = "api.binance.com";
+    auto snapshotResult = resolver.resolve(snapshotHost, "443");
+    boost::asio::connect(rest.next_layer(), snapshotResult);
+    SSL_ctrl(rest.native_handle(), SSL_CTRL_SET_TLSEXT_HOSTNAME, TLSEXT_NAMETYPE_host_name, const_cast<char*>(snapshotHost));
+    rest.set_verify_callback(boost::asio::ssl::host_name_verification(snapshotHost));
+    rest.handshake(boost::asio::ssl::stream_base::client);
+
+    boost::beast::http::request<boost::beast::http::empty_body> req{
+        boost::beast::http::verb::get, "/api/v3/depth?symbol=BTCUSDT&limit=5000", 11};
+    req.set(boost::beast::http::field::host, snapshotHost);
+    req.set(boost::beast::http::field::accept, "application/sbe");
+    req.set("X-MBX-SBE", "3:6");
+    boost::beast::http::write(rest, req);
+
+    boost::beast::flat_buffer restBuffer;
+    boost::beast::http::response<boost::beast::http::vector_body<std::byte>> res;
+    boost::beast::http::read(rest, restBuffer, res);
+    if (res.result_int() != 200) {
+        std::cout << "snapshot failed, status " << res.result_int() << '\n';
+        return std::vector<std::byte>();
+    }
+
+    return std::move(res.body());
+}
 
 int main() {
 
@@ -75,30 +103,11 @@ int main() {
     ws.handshake(host, "/ws/btcusdt@depth");
     std::cout << "Websocket ok\n";
 
-    boost::asio::ssl::stream<boost::asio::ip::tcp::socket> rest{io, ctx};
-    const char* snapshotHost = "api.binance.com";
-    auto snapshotResult = resolver.resolve(snapshotHost, "443");
-    boost::asio::connect(rest.next_layer(), snapshotResult);
-    SSL_ctrl(rest.native_handle(), SSL_CTRL_SET_TLSEXT_HOSTNAME, TLSEXT_NAMETYPE_host_name, const_cast<char*>(snapshotHost));
-    rest.set_verify_callback(boost::asio::ssl::host_name_verification(snapshotHost));
-    rest.handshake(boost::asio::ssl::stream_base::client);
-
-    boost::beast::http::request<boost::beast::http::empty_body> req{
-        boost::beast::http::verb::get, "/api/v3/depth?symbol=BTCUSDT&limit=5000", 11};
-    req.set(boost::beast::http::field::host, snapshotHost);
-    req.set(boost::beast::http::field::accept, "application/sbe");
-    req.set("X-MBX-SBE", "3:6");
-    boost::beast::http::write(rest, req);
-
-    boost::beast::flat_buffer restBuffer;
-    boost::beast::http::response<boost::beast::http::vector_body<std::byte>> res;
-    boost::beast::http::read(rest, restBuffer, res);
-
-    if (res.result_int() != 200) {
-        std::cout << "snapshot failed, status " << res.result_int() << '\n';
+    std::vector<std::byte> snapshotBuf = fetchSnapshot(io, ctx);
+    std::cout << "snapshot " << snapshotBuf.size() << " bytes\n";
+    if (snapshotBuf.empty()) {
         return 1;
     }
-    std::cout << "snapshot " << res.body().size() << " bytes\n";
 
     boost::beast::flat_buffer buffer;
     buffer.reserve(64 * 1024);
@@ -107,7 +116,7 @@ int main() {
     orderbook::l2::BookSink<std::size_t{1} << 27> sink(orderbook);
     binance::FeedHandler<orderbook::l2::BookSink<std::size_t{1} << 27>> feedHandler(sink);
 
-    auto onSnapshotResult = feedHandler.onSnapshot(res.body());
+    auto onSnapshotResult = feedHandler.onSnapshot(snapshotBuf);
     if (!onSnapshotResult.has_value()) {
         std::cout << "Snapshot decode failed" << std::endl;
         std::cout << static_cast<int>(onSnapshotResult.error()) << std::endl;
@@ -131,8 +140,25 @@ int main() {
                 std::cout << std::fixed << std::setprecision(2) << (static_cast<double>(bestAsk->first) / 1e8) << " " << static_cast<double>(bestBid->first) / 1e8 << std::endl;
             }
         } else if (*diff == binance::SequenceStatus::Gap) {
-            std::cout << "gap, stopping" << std::endl;
-            return 1;
+            std::cout << "Gap, fetching a new snapshot" << std::endl;
+            snapshotBuf = fetchSnapshot(io, ctx);
+            onSnapshotResult = feedHandler.onSnapshot(snapshotBuf);
+            if (!onSnapshotResult.has_value()) {
+                std::cout << "Snapshot decode failed" << std::endl;
+                std::cout << static_cast<int>(onSnapshotResult.error()) << std::endl;
+                return 1;
+            }
+
+            diff = feedHandler.onDepthUpdate(bytes);       
+            if (!diff.has_value()) {
+                std::cout << "diff failed, status " << static_cast<int>(diff.error()) << '\n';
+                return 1;
+            }
+
+            if (*diff == binance::SequenceStatus::Gap) {
+                std::cout << "still gap, terminating program" << std::endl;
+                return 1;
+            }
         }
 
         buffer.consume(buffer.size());
