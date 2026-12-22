@@ -2,6 +2,8 @@
 
 A low-latency C++23 market data feed handler for Binance spot, built around **SBE (Simple Binary Encoding)**, a binary encoding standard from the FIX Trading Community. It decodes Binance's order book snapshots and incremental updates, checks every update's sequence, and maintains an L2 limit order book, either from the live Binance feed or by replaying recorded data.
 
+![make live: the BTCUSDT order book updating from the live Binance feed](docs/demo.gif)
+
 ## Results
 
 Measured on an Intel Core i5-1135G7 laptop, replaying **1 hour of real BTCUSDT depth data** (307,151 messages, 3.2 million level updates) on top of a 5,000-level snapshot.
@@ -82,12 +84,31 @@ Needs a Binance Ed25519 API key in `.env` as `BINANCE_API_KEY` (Binance's SBE st
 make live
 ```
 
-It connects to the SBE depth stream over a TLS WebSocket, loads a 5,000-level REST snapshot, and prints the best ask and bid after every applied update:
+It connects to the SBE depth stream over a TLS WebSocket, loads a 5,000-level REST snapshot, and redraws the top 10 asks and bids (price, quantity) in place after every applied update:
 
 ```
-snapshot 160030 bytes
-45366.90 45366.89
-45367.12 45367.11
+    PRICE    QTY
+ASK 45384.45 3.20960
+ASK 45384.44 1.45240
+ASK 45384.43 0.00012
+ASK 45384.01 0.00012
+ASK 45384.00 0.00014
+ASK 45383.96 0.01468
+ASK 45383.95 0.00012
+ASK 45383.17 0.00023
+ASK 45382.88 0.00262
+ASK 45382.87 0.23511
+  ---spread 0.01---
+BID 45382.86 1.34790
+BID 45382.85 0.00072
+BID 45382.75 0.00013
+BID 45382.74 0.00019
+BID 45382.61 0.00030
+BID 45382.50 0.04170
+BID 45382.48 0.00013
+BID 45382.32 0.00023
+BID 45382.10 0.00012
+BID 45382.02 0.00013
 ```
 
 ## Benchmarks
