@@ -8,10 +8,10 @@ FILTER ?=
 BUILD_DIR := build/$(PRESET)
 
 .DEFAULT_GOAL := help
-.PHONY: help build test asan tsan release bench clock diff clean distclean
+.PHONY: help build test asan tsan release bench clock diff live clean distclean
 
 help:
-	@echo "make build | test | asan | tsan | release | bench | clock | diff | clean | distclean"
+	@echo "make build | test | asan | tsan | release | bench | clock | diff | live | clean | distclean"
 	@echo "  PRESET=<debug|release|asan|tsan>  (default: debug)"
 	@echo "  FILTER=<regex>                    only run matching tests"
 
@@ -44,6 +44,11 @@ clock: build/release/build.ninja
 diff: build/release/build.ninja
 	cmake --build --preset release --target differential_testing_ladder_vs_map
 	build/release/bench/differential_testing_ladder_vs_map
+
+# Live order book from Binance. Loads .env (BINANCE_API_KEY) if present.
+live: build/release/build.ninja
+	cmake --build --preset release --target live_book
+	@set -a; [ -f .env ] && . ./.env; set +a; build/release/src/live_book
 
 clean:
 	rm -rf $(BUILD_DIR)
