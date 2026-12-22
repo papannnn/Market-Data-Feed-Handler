@@ -1,0 +1,142 @@
+#include "binance/feed_handler.hpp"
+#include "binance/sbe_decoder.hpp"
+#include "binance/types.hpp"
+#include "orderbook/l2/book_sink.hpp"
+#include "orderbook/l2/orderbook.hpp"
+#include <boost/beast/core/flat_buffer.hpp>
+#include <boost/beast/websocket/rfc6455.hpp>
+#include <boost/beast/websocket/stream_base.hpp>
+#include <cstddef>
+#include <cstdlib>
+#include <iomanip>
+#include <iostream>
+#include <openssl/tls1.h>
+#include <span>
+#include <string>
+
+#include <boost/asio/ssl/host_name_verification.hpp>
+#include <boost/asio/ssl/stream.hpp>
+#include <boost/asio/ssl/stream_base.hpp>
+#include <boost/asio/ssl/verify_mode.hpp>
+#include <boost/beast/websocket/stream.hpp>
+
+#include <boost/asio/connect.hpp>
+#include <boost/asio/io_context.hpp>
+#include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/ssl.hpp>
+#include <boost/asio/ssl/context.hpp>
+#include <boost/beast/core.hpp>
+#include <boost/beast/core/error.hpp>
+#include <boost/beast/http.hpp>
+#include <boost/beast/ssl.hpp>
+#include <boost/beast/websocket.hpp>
+#include <boost/beast/websocket/ssl.hpp>
+
+int main() {
+
+    boost::beast::net::io_context io;
+    boost::asio::ip::tcp::resolver resolver{io};
+
+    const char* host = "stream-sbe.binance.com";
+    auto results = resolver.resolve(host, "9443");
+    for (const auto& entry : results) {
+        std::cout << entry.endpoint() << '\n';   // prints IP:port
+    }
+    
+    boost::asio::ssl::context ctx{boost::asio::ssl::context::tls_client};
+    ctx.set_default_verify_paths();
+    ctx.set_verify_mode(boost::asio::ssl::verify_peer);
+
+    boost::beast::websocket::stream<boost::asio::ssl::stream<boost::asio::ip::tcp::socket>> ws{io, ctx};
+    auto& tls = ws.next_layer();
+    tls.next_layer().open(boost::asio::ip::tcp::v4());
+    tls.next_layer().set_option(boost::asio::socket_base::receive_buffer_size(4 * 1024 * 1024));
+    
+    auto endpoint = boost::beast::net::connect(tls.next_layer(), results);
+    std::cout << "connected to " << endpoint << '\n';
+
+    SSL_ctrl(tls.native_handle(), SSL_CTRL_SET_TLSEXT_HOSTNAME, TLSEXT_NAMETYPE_host_name, const_cast<char*>(host));
+    tls.set_verify_callback(boost::asio::ssl::host_name_verification(host));
+    tls.handshake(boost::asio::ssl::stream_base::client);
+    std::cout << "TLS ok\n";
+
+    const char* apiKey = std::getenv("BINANCE_API_KEY");
+    if (apiKey == nullptr) {
+        std::cout << "BINANCE_API_KEY not being set\n";
+        return 1;
+    }
+
+    ws.set_option(boost::beast::websocket::stream_base::decorator(
+        [apiKey] (boost::beast::websocket::request_type& req) {
+            req.set("X-MBX-APIKEY", apiKey);
+        }
+    ));
+
+    ws.handshake(host, "/ws/btcusdt@depth");
+    std::cout << "Websocket ok\n";
+
+    boost::asio::ssl::stream<boost::asio::ip::tcp::socket> rest{io, ctx};
+    const char* snapshotHost = "api.binance.com";
+    auto snapshotResult = resolver.resolve(snapshotHost, "443");
+    boost::asio::connect(rest.next_layer(), snapshotResult);
+    SSL_ctrl(rest.native_handle(), SSL_CTRL_SET_TLSEXT_HOSTNAME, TLSEXT_NAMETYPE_host_name, const_cast<char*>(snapshotHost));
+    rest.set_verify_callback(boost::asio::ssl::host_name_verification(snapshotHost));
+    rest.handshake(boost::asio::ssl::stream_base::client);
+
+    boost::beast::http::request<boost::beast::http::empty_body> req{
+        boost::beast::http::verb::get, "/api/v3/depth?symbol=BTCUSDT&limit=5000", 11};
+    req.set(boost::beast::http::field::host, snapshotHost);
+    req.set(boost::beast::http::field::accept, "application/sbe");
+    req.set("X-MBX-SBE", "3:6");
+    boost::beast::http::write(rest, req);
+
+    boost::beast::flat_buffer restBuffer;
+    boost::beast::http::response<boost::beast::http::vector_body<std::byte>> res;
+    boost::beast::http::read(rest, restBuffer, res);
+
+    if (res.result_int() != 200) {
+        std::cout << "snapshot failed, status " << res.result_int() << '\n';
+        return 1;
+    }
+    std::cout << "snapshot " << res.body().size() << " bytes\n";
+
+    boost::beast::flat_buffer buffer;
+    buffer.reserve(64 * 1024);
+
+    orderbook::l2::Orderbook<std::size_t{1} << 27> orderbook(0, 1'000'000);
+    orderbook::l2::BookSink<std::size_t{1} << 27> sink(orderbook);
+    binance::FeedHandler<orderbook::l2::BookSink<std::size_t{1} << 27>> feedHandler(sink);
+
+    auto onSnapshotResult = feedHandler.onSnapshot(res.body());
+    if (!onSnapshotResult.has_value()) {
+        std::cout << "Snapshot decode failed" << std::endl;
+        std::cout << static_cast<int>(onSnapshotResult.error()) << std::endl;
+        return 1;
+    }
+
+    while (true) {
+        ws.read(buffer);
+        auto data = buffer.data();
+        std::span<const std::byte> bytes{static_cast<const std::byte*>(data.data()), data.size()};
+        auto diff = feedHandler.onDepthUpdate(bytes);
+        if (!diff.has_value()) {
+            std::cout << "diff failed, status " << static_cast<int>(diff.error()) << '\n';
+            return 1;
+        }
+
+        if (*diff == binance::SequenceStatus::Apply) {
+            auto bestBid = orderbook.bestBid();
+            auto bestAsk = orderbook.bestAsk();
+            if (bestBid && bestAsk) {
+                std::cout << std::fixed << std::setprecision(2) << (static_cast<double>(bestAsk->first) / 1e8) << " " << static_cast<double>(bestBid->first) / 1e8 << std::endl;
+            }
+        } else if (*diff == binance::SequenceStatus::Gap) {
+            std::cout << "gap, stopping" << std::endl;
+            return 1;
+        }
+
+        buffer.consume(buffer.size());
+    }
+
+    return 0;
+}
