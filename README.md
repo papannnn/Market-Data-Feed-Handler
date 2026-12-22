@@ -1,6 +1,6 @@
 # Market Data Feed Handler
 
-A low-latency C++23 market data feed handler for Binance spot, built around **SBE (Simple Binary Encoding)**, a binary protocol from the FIX family. It decodes Binance's order book snapshots and incremental updates, checks every update's sequence, and maintains an L2 limit order book.
+A low-latency C++23 market data feed handler for Binance spot, built around **SBE (Simple Binary Encoding)**, a binary encoding standard from the FIX Trading Community. It decodes Binance's order book snapshots and incremental updates, checks every update's sequence, and maintains an L2 limit order book.
 
 ## Results
 
