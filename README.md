@@ -1,6 +1,6 @@
 # Market Data Feed Handler
 
-A low-latency C++23 market data feed handler for Binance spot, built around **SBE (Simple Binary Encoding)**, a binary encoding standard from the FIX Trading Community. It decodes Binance's order book snapshots and incremental updates, checks every update's sequence, and maintains an L2 limit order book.
+A low-latency C++23 market data feed handler for Binance spot, built around **SBE (Simple Binary Encoding)**, a binary encoding standard from the FIX Trading Community. It decodes Binance's order book snapshots and incremental updates, checks every update's sequence, and maintains an L2 limit order book, either from the live Binance feed or by replaying recorded data.
 
 ## Results
 
@@ -59,19 +59,35 @@ The feed handler knows nothing about the order book: it only sends events to a s
 
 **Fixed-point prices.** Prices and quantities stay as `int64` mantissas with Binance's exponent (-8), so there's no floating-point rounding. An update whose exponent differs from the snapshot's is rejected.
 
-**Gap recovery.** On a gap, the handler sends `Reset` and returns `Gap`; the caller fetches a new snapshot and passes the same update in again. The live connection (in progress) keeps the stream open while the snapshot is fetched, so new updates wait in the kernel's receive buffer. A broken update also sends `Reset`, so the book is never left looking valid while it's missing data.
+**Gap recovery.** On a gap, the handler sends `Reset` and returns `Gap`; the live program fetches a new snapshot and passes the same update in again. If that update still gaps, it stops instead of fetching snapshots in a loop. The stream stays connected while the snapshot is fetched, so new updates wait in the kernel's receive buffer, sized to 4 MB (minutes of updates at Binance's rate). A broken update also sends `Reset`, so the book is never left looking valid while it's missing data.
 
 **Templates instead of virtual calls.** The sink type is known at compile time, so `FeedHandler<Sink>` lets the compiler inline every `push`. A C++20 concept, `BookEventSink`, states what a sink must provide.
 
 ## Build and test
 
-Requires GCC 14, CMake 3.28+ and Ninja. Dependencies (GoogleTest, Google Benchmark) are downloaded by CMake.
+Requires GCC 14, CMake 3.28+, Ninja, Boost 1.83+ and OpenSSL (`sudo apt install libboost-dev libssl-dev`). GoogleTest and Google Benchmark are downloaded by CMake.
 
 ```bash
 export CC=gcc-14 CXX=g++-14
 make test                      # debug build, all unit tests
 make test FILTER=FeedHandler   # only tests matching a regex
 make asan                      # tests under AddressSanitizer and UBSan
+```
+
+## Live order book
+
+Needs a Binance Ed25519 API key in `.env` as `BINANCE_API_KEY` (Binance's SBE stream requires one).
+
+```bash
+make live
+```
+
+It connects to the SBE depth stream over a TLS WebSocket, loads a 5,000-level REST snapshot, and prints the best ask and bid after every applied update:
+
+```
+snapshot 160030 bytes
+45366.90 45366.89
+45367.12 45367.11
 ```
 
 ## Benchmarks
@@ -104,6 +120,7 @@ include/orderbook/          shared types and BookEvent
 include/orderbook/l2/       order book, book sides, BookSink
 tests/                      unit tests (GoogleTest)
 bench/                      benchmarks, differential test, clock probe
+src/                        live order book program
 scripts/                    capture script
 ```
 
@@ -114,11 +131,13 @@ scripts/                    capture script
 - [x] L2 order book with a price ladder
 - [x] Feed handler and `BookSink`
 - [x] Bytes-to-book latency benchmark
-- [ ] Live WebSocket and REST connection, with automatic recovery
+- [x] Live WebSocket and REST connection, with gap recovery
+- [ ] Automatic reconnect when the connection drops
 - [ ] Asynchronous logger on a lock-free SPSC ring buffer
 
 ## Limitations
 
 - One symbol per process.
+- The live program stops if the connection drops; reconnecting is on the roadmap.
 - The ladder needs 2 GB per book and a fixed price range; prices outside it are ignored.
 - Linux only, tested with GCC 14.
