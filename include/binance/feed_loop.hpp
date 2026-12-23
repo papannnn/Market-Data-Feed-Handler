@@ -41,6 +41,11 @@ namespace binance {
         std::expected<void, StopReason> start() {
             auto resultOnSnapshot = applySnapshot();
             if (!resultOnSnapshot.has_value()) {
+                log_.log(logging::LogRecord{
+                    logging::LogType::Stopped,
+                    static_cast<std::int64_t>(StopReason::SnapshotFailed)
+                });
+
                 return std::unexpected{StopReason::SnapshotFailed};
             }
 
@@ -50,11 +55,19 @@ namespace binance {
         std::expected<void, StopReason> step() {
             std::optional<std::span<const std::byte>> bytes = updates_.next();
             if (!bytes.has_value()) {
+                log_.log(logging::LogRecord{
+                    logging::LogType::Stopped,
+                    static_cast<std::int64_t>(StopReason::StreamEnded)
+                });
                 return std::unexpected{StopReason::StreamEnded};
             }
 
             auto onDepthUpdateResult = feedHandler_.onDepthUpdate(*bytes);
             if (!onDepthUpdateResult.has_value()) {
+                log_.log(logging::LogRecord{
+                    logging::LogType::Stopped,
+                    static_cast<std::int64_t>(StopReason::DecodeError)
+                });
                 return std::unexpected{StopReason::DecodeError};
             }
 
@@ -66,15 +79,27 @@ namespace binance {
 
                 auto onSnapshotResult = applySnapshot();
                 if (!onSnapshotResult.has_value()) {
+                    log_.log(logging::LogRecord{
+                        logging::LogType::Stopped,
+                        static_cast<std::int64_t>(StopReason::SnapshotFailed)
+                    });
                     return std::unexpected{StopReason::SnapshotFailed};
                 }
 
                 onDepthUpdateResult = feedHandler_.onDepthUpdate(*bytes);
                 if (!onDepthUpdateResult.has_value()) {
+                    log_.log(logging::LogRecord{
+                        logging::LogType::Stopped,
+                        static_cast<std::int64_t>(StopReason::DecodeError)
+                    });
                     return std::unexpected{StopReason::DecodeError};
                 }
 
                 if (*onDepthUpdateResult == SequenceStatus::Gap) {
+                    log_.log(logging::LogRecord{
+                        logging::LogType::Stopped,
+                        static_cast<std::int64_t>(StopReason::GapAfterRecovery)
+                    });
                     return std::unexpected{StopReason::GapAfterRecovery};
                 }
             }
@@ -90,7 +115,17 @@ namespace binance {
 
         std::expected<void, ParseError> applySnapshot() {
             std::vector<std::byte> bytes = snapshots_.fetch();
-            return feedHandler_.onSnapshot(bytes);
+            auto onSnapshotResult = feedHandler_.onSnapshot(bytes);
+            if (!onSnapshotResult.has_value()) {
+                return std::unexpected{onSnapshotResult.error()};
+            }
+
+            log_.log(logging::LogRecord{
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(bytes.size())
+            });
+
+            return {};
         }
     };
 
