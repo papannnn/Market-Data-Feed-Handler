@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "binance/feed_handler.hpp"
+#include "binance/types.hpp"
 #include "logging/log_record.hpp"
 #include "orderbook/book_event.hpp"
 
@@ -38,10 +39,46 @@ namespace binance {
             snapshots_{snapshots}, log_{log}, feedHandler_{sink} { }
 
         std::expected<void, StopReason> start() {
+            auto resultOnSnapshot = applySnapshot();
+            if (!resultOnSnapshot.has_value()) {
+                return std::unexpected{StopReason::SnapshotFailed};
+            }
+
             return {};
         }
 
         std::expected<void, StopReason> step() {
+            std::optional<std::span<const std::byte>> bytes = updates_.next();
+            if (!bytes.has_value()) {
+                return std::unexpected{StopReason::StreamEnded};
+            }
+
+            auto onDepthUpdateResult = feedHandler_.onDepthUpdate(*bytes);
+            if (!onDepthUpdateResult.has_value()) {
+                return std::unexpected{StopReason::DecodeError};
+            }
+
+            if (*onDepthUpdateResult == SequenceStatus::Gap) {
+                log_.log(logging::LogRecord{
+                    logging::LogType::GapRecovering,
+                    0
+                });
+
+                auto onSnapshotResult = applySnapshot();
+                if (!onSnapshotResult.has_value()) {
+                    return std::unexpected{StopReason::SnapshotFailed};
+                }
+
+                onDepthUpdateResult = feedHandler_.onDepthUpdate(*bytes);
+                if (!onDepthUpdateResult.has_value()) {
+                    return std::unexpected{StopReason::DecodeError};
+                }
+
+                if (*onDepthUpdateResult == SequenceStatus::Gap) {
+                    return std::unexpected{StopReason::GapAfterRecovery};
+                }
+            }
+
             return {};
         }
 
@@ -50,6 +87,11 @@ namespace binance {
         Snapshots& snapshots_;
         Log& log_;
         FeedHandler<Sink> feedHandler_;
+
+        std::expected<void, ParseError> applySnapshot() {
+            std::vector<std::byte> bytes = snapshots_.fetch();
+            return feedHandler_.onSnapshot(bytes);
+        }
     };
 
 }
