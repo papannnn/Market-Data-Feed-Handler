@@ -1,5 +1,5 @@
-#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
@@ -223,6 +223,19 @@ namespace binance {
         ASSERT_EQ(expectedEvent, vectorSink.events);
 
         ASSERT_EQ(1u, fakeSnapshot.fetchCall);
+
+        std::vector<logging::LogRecord> expectedLog{
+            {
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(sizeof(kSnapshot100))
+            },
+            {
+                logging::LogType::Stopped,
+                static_cast<std::int64_t>(StopReason::StreamEnded)
+            }
+        };
+
+        ASSERT_EQ(expectedLog, vectorLog.records);
     }
 
     TEST(FeedLoopTest, OldUpdateIsDropped) {
@@ -311,6 +324,19 @@ namespace binance {
 
         ASSERT_EQ(expectedEvent, vectorSink.events);
         ASSERT_EQ(1u, fakeSnapshot.fetchCall);
+
+        std::vector<logging::LogRecord> expectedLog{
+            {
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(sizeof(kSnapshot100))
+            },
+            {
+                logging::LogType::Stopped,
+                static_cast<std::int64_t>(StopReason::StreamEnded)
+            }
+        };
+
+        ASSERT_EQ(expectedLog, vectorLog.records);
     }
 
     TEST(FeedLoopTest, EmptyStream) {
@@ -381,6 +407,19 @@ namespace binance {
 
         ASSERT_EQ(expectedEvent, vectorSink.events);
         ASSERT_EQ(1u, fakeSnapshot.fetchCall);
+
+        std::vector<logging::LogRecord> expectedLog{
+            {
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(sizeof(kSnapshot100))
+            },
+            {
+                logging::LogType::Stopped,
+                static_cast<std::int64_t>(StopReason::StreamEnded)
+            }
+        };
+
+        ASSERT_EQ(expectedLog, vectorLog.records);
     }
 
     TEST(FeedLoopTest, GapThenRecover) {
@@ -526,10 +565,27 @@ namespace binance {
 
         ASSERT_EQ(expectedEvent, vectorSink.events);
         ASSERT_EQ(2u, fakeSnapshot.fetchCall);
-        auto gapLogs = std::ranges::count_if(vectorLog.records, [](const logging::LogRecord& record) {
-            return record.type == logging::LogType::GapRecovering;
-        });
-        ASSERT_EQ(1, gapLogs);
+
+        std::vector<logging::LogRecord> expectedLog{
+            {
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(sizeof(kSnapshot100))
+            },
+            {
+                logging::LogType::GapRecovering,
+                0
+            },
+            {
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(sizeof(kSnapshot105))
+            },
+            {
+                logging::LogType::Stopped,
+                static_cast<std::int64_t>(StopReason::StreamEnded)
+            }
+        };
+
+        ASSERT_EQ(expectedLog, vectorLog.records);
     }
 
     TEST(FeedLoopTest, GapAfterRecovery) {
@@ -658,10 +714,27 @@ namespace binance {
 
         ASSERT_EQ(expectedEvent, vectorSink.events);
         ASSERT_EQ(2u, fakeSnapshot.fetchCall);
-        auto gapLogs = std::ranges::count_if(vectorLog.records, [](const logging::LogRecord& record) {
-            return record.type == logging::LogType::GapRecovering;
-        });
-        ASSERT_EQ(1, gapLogs);
+
+        std::vector<logging::LogRecord> expectedLog{
+            {
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(sizeof(kSnapshot100))
+            },
+            {
+                logging::LogType::GapRecovering,
+                0
+            },
+            {
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(sizeof(kSnapshot100))
+            },
+            {
+                logging::LogType::Stopped,
+                static_cast<std::int64_t>(StopReason::GapAfterRecovery)
+            }
+        };
+
+        ASSERT_EQ(expectedLog, vectorLog.records);
     }
 
     TEST(FeedLoopTest, BrokenUpdate) {
@@ -755,6 +828,19 @@ namespace binance {
 
         ASSERT_EQ(expectedEvent, vectorSink.events);
         ASSERT_EQ(1u, fakeSnapshot.fetchCall);
+
+        std::vector<logging::LogRecord> expectedLog{
+            {
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(sizeof(kSnapshot100))
+            },
+            {
+                logging::LogType::Stopped,
+                static_cast<std::int64_t>(StopReason::DecodeError)
+            }
+        };
+
+        ASSERT_EQ(expectedLog, vectorLog.records);
     }
 
     TEST(FeedLoopTest, ExponentChanged) {
@@ -848,6 +934,19 @@ namespace binance {
 
         ASSERT_EQ(expectedEvent, vectorSink.events);
         ASSERT_EQ(1u, fakeSnapshot.fetchCall);
+
+        std::vector<logging::LogRecord> expectedLog{
+            {
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(sizeof(kSnapshot100))
+            },
+            {
+                logging::LogType::Stopped,
+                static_cast<std::int64_t>(StopReason::DecodeError)
+            }
+        };
+
+        ASSERT_EQ(expectedLog, vectorLog.records);
     }
 
     TEST(FeedLoopTest, BrokenFirstSnapshot) {
@@ -901,6 +1000,15 @@ namespace binance {
 
         ASSERT_EQ(expectedEvent, vectorSink.events);
         ASSERT_EQ(1u, fakeSnapshot.fetchCall);
+
+        std::vector<logging::LogRecord> expectedLog{
+            {
+                logging::LogType::Stopped,
+                static_cast<std::int64_t>(StopReason::SnapshotFailed)
+            }
+        };
+
+        ASSERT_EQ(expectedLog, vectorLog.records);
         ASSERT_EQ(0u, fakeUpdate.nextCall);
     }
 
@@ -1010,10 +1118,23 @@ namespace binance {
 
         ASSERT_EQ(expectedEvent, vectorSink.events);
         ASSERT_EQ(2u, fakeSnapshot.fetchCall);
-        auto gapLogs = std::ranges::count_if(vectorLog.records, [](const logging::LogRecord& record) {
-            return record.type == logging::LogType::GapRecovering;
-        });
-        ASSERT_EQ(1, gapLogs);
+
+        std::vector<logging::LogRecord> expectedLog{
+            {
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(sizeof(kSnapshot100))
+            },
+            {
+                logging::LogType::GapRecovering,
+                0
+            },
+            {
+                logging::LogType::Stopped,
+                static_cast<std::int64_t>(StopReason::SnapshotFailed)
+            }
+        };
+
+        ASSERT_EQ(expectedLog, vectorLog.records);
     }
 
     TEST(FeedLoopTest, ExponentChangedAfterRecovery) {
@@ -1150,10 +1271,27 @@ namespace binance {
 
         ASSERT_EQ(expectedEvent, vectorSink.events);
         ASSERT_EQ(2u, fakeSnapshot.fetchCall);
-        auto gapLogs = std::ranges::count_if(vectorLog.records, [](const logging::LogRecord& record) {
-            return record.type == logging::LogType::GapRecovering;
-        });
-        ASSERT_EQ(1, gapLogs);
+
+        std::vector<logging::LogRecord> expectedLog{
+            {
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(sizeof(kSnapshot100))
+            },
+            {
+                logging::LogType::GapRecovering,
+                0
+            },
+            {
+                logging::LogType::SnapshotLoaded,
+                static_cast<std::int64_t>(sizeof(kSnapshot105PriceExp7))
+            },
+            {
+                logging::LogType::Stopped,
+                static_cast<std::int64_t>(StopReason::DecodeError)
+            }
+        };
+
+        ASSERT_EQ(expectedLog, vectorLog.records);
     }
 
 }

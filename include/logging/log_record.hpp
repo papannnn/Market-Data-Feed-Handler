@@ -14,6 +14,8 @@ namespace logging {
     struct LogRecord {
         LogType type{LogType::Stopped};
         std::int64_t value{0};
+
+        bool operator==(const LogRecord&) const = default;
     };
 
     template <typename T>
