@@ -78,7 +78,7 @@ namespace orderbook::l2 {
                 return std::unexpected{BooksideError::BookInvalid};
             }
 
-            if (size_ == 0) {
+            if (!bestIdx_.has_value() || size_ == 0) {
                 return std::unexpected{BooksideError::BookEmpty};
             }
 
