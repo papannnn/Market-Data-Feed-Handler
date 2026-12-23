@@ -8,7 +8,8 @@ add_executable(fh_tests
     binance/sbe_decoder_test.cpp
     binance/sbe_decoder_snapshot_test.cpp
     binance/sequence_rules_test.cpp
-    binance/feed_handler_test.cpp)
+    binance/feed_handler_test.cpp
+    binance/feed_loop_test.cpp)
 target_link_libraries(fh_tests PRIVATE feed_handler GTest::gtest_main)
 
 # TSan aborts with "unexpected memory mapping" on kernels with high mmap ASLR
