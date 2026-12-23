@@ -1,5 +1,5 @@
 
-#include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <iomanip>
@@ -7,6 +7,7 @@
 #include <print>
 #include <span>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <boost/asio/ssl/host_name_verification.hpp>
@@ -35,6 +36,7 @@
 
 #include "binance/feed_loop.hpp"
 
+#include "concurrency/seqlock.hpp"
 #include "logging/log_record.hpp"
 
 #include "orderbook/l2/book_frame.hpp"
@@ -218,6 +220,16 @@ int main() {
 
     binance::FeedLoop<WebSocketUpdates, RestSnapshots, orderbook::l2::BookSink<std::size_t{1} << 27>, CoutLog> feedLoop(
         websocketUpdates, restSnapshots, sink, coutLog);
+
+    concurrency::Seqlock<orderbook::l2::BookFrame<10>> latestBookFrame;
+
+    std::jthread display([&latestBookFrame](std::stop_token stopToken) {
+        while (!stopToken.stop_requested()) {
+            drawBook(latestBookFrame.read());
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    });
+
     auto startResult = feedLoop.start();
     if (!startResult.has_value()) {
         return 1;
@@ -229,7 +241,7 @@ int main() {
             return 1;
         }
 
-        drawBook(orderbook::l2::makeFrame<10>(orderbook));
+        latestBookFrame.write(orderbook::l2::makeFrame<10>(orderbook));
     }
 
     return 0;
