@@ -1,8 +1,8 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
-#include <iomanip>
 #include <iostream>
 #include <print>
 #include <span>
@@ -41,6 +41,7 @@
 
 #include "orderbook/l2/book_frame.hpp"
 #include "orderbook/l2/book_sink.hpp"
+#include "orderbook/l2/draw_book.hpp"
 #include "orderbook/l2/orderbook.hpp"
 
 class WebSocketUpdates {
@@ -137,34 +138,6 @@ public:
     }
 };
 
-template <std::size_t N>
-void drawBook(const orderbook::l2::BookFrame<N>& bookFrame) {
-    // move the cursor to the top-left corner
-    // clear the whole screen
-    std::cout << "\x1b[H\x1b[2J";
-
-    bool valid = bookFrame.valid;
-    if (!valid) {
-        std::cout << "Book not valid" << std::endl;
-        return;
-    }
-
-    auto bestAsk = bookFrame.asks[0].price;
-    auto bestBid = bookFrame.bids[0].price;
-    double spread = (static_cast<double>(bestAsk) / 1e8) - (static_cast<double>(bestBid) / 1e8);
-
-    std::cout << "    PRICE    QTY" << std::endl;
-    for (std::size_t i = bookFrame.askCnt; i-- > 0;) {
-        std::cout << "ASK " << std::fixed << std::setprecision(2) << static_cast<double>(bookFrame.asks[i].price) / 1e8 << " " << std::setprecision(5) << static_cast<double>(bookFrame.asks[i].qty) / 1e8 << std::endl;
-    }
-
-    std::cout << std::fixed << std::setprecision(2) << "  ---spread " << spread << "---" << std::endl;
-
-    for (std::size_t i = 0; i < bookFrame.bidCnt; ++i) {
-        std::cout << "BID " << std::fixed << std::setprecision(2) << static_cast<double>(bookFrame.bids[i].price) / 1e8 << " " << std::setprecision(5) << static_cast<double>(bookFrame.bids[i].qty) / 1e8 << std::endl;
-    }
-}
-
 int main() {
 
     boost::beast::net::io_context io;
@@ -225,7 +198,7 @@ int main() {
 
     std::jthread display([&latestBookFrame](std::stop_token stopToken) {
         while (!stopToken.stop_requested()) {
-            drawBook(latestBookFrame.read());
+            orderbook::l2::drawBook(std::cout, latestBookFrame.read());
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
     });
