@@ -1016,4 +1016,144 @@ namespace binance {
         ASSERT_EQ(1, gapLogs);
     }
 
+    TEST(FeedLoopTest, ExponentChangedAfterRecovery) {
+        constexpr unsigned char kSnapshot100[] = {
+            0x0a, 0x00, 0xc8, 0x00, 0x03, 0x00, 0x06, 0x00,    // header: blockLength 10, templateId 200, schemaId 3, version 6
+            0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // lastUpdateId 100
+            0xf8, 0xf8,                                        // priceExponent -8, qtyExponent -8
+            0x10, 0x00, 0x02, 0x00, 0x00, 0x00,                // bids: blockLength 16, numInGroup 2
+            0x32, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // bid[0] price 50
+            0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // bid[0] qty   10
+            0x31, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // bid[1] price 49
+            0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // bid[1] qty   20
+            0x10, 0x00, 0x02, 0x00, 0x00, 0x00,                // asks: blockLength 16, numInGroup 2
+            0x33, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // ask[0] price 51
+            0x1e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // ask[0] qty   30
+            0x34, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // ask[1] price 52
+            0x28, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // ask[1] qty   40
+        };
+
+        constexpr unsigned char kSnapshot105PriceExp7[] = {
+            0x0a, 0x00, 0xc8, 0x00, 0x03, 0x00, 0x06, 0x00,    // header: blockLength 10, templateId 200, schemaId 3, version 6
+            0x69, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // lastUpdateId 105
+            0xf9, 0xf8,                                        // priceExponent -7 (changed), qtyExponent -8
+            0x10, 0x00, 0x02, 0x00, 0x00, 0x00,                // bids: blockLength 16, numInGroup 2
+            0x3c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // bid[0] price 60
+            0x0b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // bid[0] qty   11
+            0x3b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // bid[1] price 59
+            0x15, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // bid[1] qty   21
+            0x10, 0x00, 0x01, 0x00, 0x00, 0x00,                // asks: blockLength 16, numInGroup 1
+            0x3d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // ask[0] price 61
+            0x1f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // ask[0] qty   31
+        };
+
+        constexpr unsigned char kUpdate105To107[] = {
+            0x1a, 0x00, 0x13, 0x27, 0x01, 0x00, 0x00, 0x00,    // header: blockLength 26, templateId 10003, schemaId 1, version 0
+            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // eventTime 1
+            0x69, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // firstBookUpdateId 105
+            0x6b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // lastBookUpdateId 107
+            0xf8, 0xf8,                                        // priceExponent -8, qtyExponent -8
+            0x10, 0x00, 0x01, 0x00,                            // bids: blockLength 16, numInGroup 1
+            0x3c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // bid[0] price 60
+            0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // bid[0] qty   14
+            0x10, 0x00, 0x01, 0x00,                            // asks: blockLength 16, numInGroup 1
+            0x3e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // ask[0] price 62
+            0x0f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,    // ask[0] qty   15
+        };
+
+        FakeUpdate fakeUpdate;
+        FakeSnapshot fakeSnapshot;
+        VectorSink vectorSink;
+        VectorLog vectorLog;
+
+        fakeSnapshot.appendSnapshot(std::as_bytes(std::span{kSnapshot100}));
+        fakeSnapshot.appendSnapshot(std::as_bytes(std::span{kSnapshot105PriceExp7}));
+        fakeUpdate.appendUpdate(std::as_bytes(std::span{kUpdate105To107}));
+
+        FeedLoop<FakeUpdate, FakeSnapshot, VectorSink, VectorLog> feedLoop{fakeUpdate, fakeSnapshot, vectorSink, vectorLog};
+
+        auto startResult = feedLoop.start();
+        ASSERT_TRUE(startResult.has_value());
+
+        auto stepResult = feedLoop.step();
+        ASSERT_FALSE(stepResult.has_value());
+        ASSERT_EQ(StopReason::DecodeError, stepResult.error());
+
+        std::vector<orderbook::BookEvent> expectedEvent{
+            {
+                orderbook::BookEventType::SetLevel,
+                orderbook::Side::Bid,
+                50,
+                10
+            },
+            {
+                orderbook::BookEventType::SetLevel,
+                orderbook::Side::Bid,
+                49,
+                20
+            },
+            {
+                orderbook::BookEventType::SetLevel,
+                orderbook::Side::Ask,
+                51,
+                30
+            },
+            {
+                orderbook::BookEventType::SetLevel,
+                orderbook::Side::Ask,
+                52,
+                40
+            },
+            {
+                orderbook::BookEventType::SnapshotEnd,
+                orderbook::Side::Ask,
+                0,
+                0
+            },
+            {
+                orderbook::BookEventType::Reset,
+                orderbook::Side::Ask,
+                0,
+                0
+            },
+            {
+                orderbook::BookEventType::SetLevel,
+                orderbook::Side::Bid,
+                60,
+                11
+            },
+            {
+                orderbook::BookEventType::SetLevel,
+                orderbook::Side::Bid,
+                59,
+                21
+            },
+            {
+                orderbook::BookEventType::SetLevel,
+                orderbook::Side::Ask,
+                61,
+                31
+            },
+            {
+                orderbook::BookEventType::SnapshotEnd,
+                orderbook::Side::Ask,
+                0,
+                0
+            },
+            {
+                orderbook::BookEventType::Reset,
+                orderbook::Side::Ask,
+                0,
+                0
+            }
+        };
+
+        ASSERT_EQ(expectedEvent, vectorSink.events);
+        ASSERT_EQ(2u, fakeSnapshot.fetchCall);
+        auto gapLogs = std::ranges::count_if(vectorLog.records, [](const logging::LogRecord& record) {
+            return record.type == logging::LogType::GapRecovering;
+        });
+        ASSERT_EQ(1, gapLogs);
+    }
+
 }
