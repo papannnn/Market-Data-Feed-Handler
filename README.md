@@ -21,6 +21,16 @@ Measured on an Intel Core i5-1135G7 laptop, replaying **1 hour of real BTCUSDT d
 
 The full path from raw bytes is still **3.9× faster at p50** than `std::map` doing only the book update.
 
+**Handing the book to the display**, per update, on the hot thread:
+
+| Hand-off | p50 | p90 | p99 | p99.9 |
+|---|---|---|---|---|
+| **Seqlock**: copy the top 10 levels into a frame and publish it | **311 ns** | **441 ns** | **623 ns** | **1.12 µs** |
+| Print the top 10 levels inline (to `/dev/null`) | 12.9 µs | 14.4 µs | 23.3 µs | 32.0 µs |
+| **Seqlock vs printing** | **42× faster** | **33× faster** | **37× faster** | **28× faster** |
+
+Printing to `/dev/null` skips the terminal itself, so the real cost of printing inline was higher still.
+
 **Throughput per level update:**
 
 | Book side | Time per update | Updates per second | Ladder is |
@@ -29,19 +39,23 @@ The full path from raw bytes is still **3.9× faster at p50** than `std::map` do
 | `std::map` | 71.2 ns | 14.1 million | **7.3× faster** |
 | Sorted `std::vector` | 82.8 ns | 12.1 million | **8.5× faster** |
 
-**Correctness:** the ladder and a `std::map` reference book agree on the best bid and ask after every one of the 307,151 messages (0 mismatches). 118 unit tests pass under AddressSanitizer and UndefinedBehaviorSanitizer.
+**Correctness:** the ladder and a `std::map` reference book agree on the best bid and ask after every one of the 307,151 messages (0 mismatches). 132 unit tests pass under AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer, including a two-thread stress test that checks the seqlock never returns a torn frame.
 
 **How it was measured:** benchmark pinned to one core with `taskset`, CPU governor set to `performance`, 5 repetitions (median shown), and a measured clock overhead of about 15 ns per timestamp. The book-only rows decode messages before timing starts; the raw-bytes row times `FeedHandler::onDepthUpdate` on the original message bytes, including the best bid and ask reads.
 
 ## Architecture
 
 ```
+hot thread
 WebSocket (updates) ─┐
-                     ├─ raw bytes ─► FeedHandler ─► BookEvent ─► BookSink ─► Orderbook ─► top 10 levels (terminal)
-REST (snapshot) ─────┘               │
-      ▲                              ├─ SbeDecoder      bytes → views over the buffer, no copies
-      │                              └─ SequenceRules   Apply / Drop / Gap
-      └──── on Gap: fetch a new snapshot, apply the same update again
+                     ├─ raw bytes ─► FeedHandler ─► BookEvent ─► BookSink ─► Orderbook ──────► BookFrame (top 10)
+REST (snapshot) ─────┘               │                                                             │
+      ▲                              ├─ SbeDecoder      bytes → views over the buffer, no copies   │ write
+      │                              └─ SequenceRules   Apply / Drop / Gap                         ▼
+      └──── on Gap: fetch a new snapshot, apply the same update again                           Seqlock
+                                                                                                   │ read, every 100 ms
+display thread                                                                                     ▼
+                                                                                               drawBook (terminal)
 ```
 
 | Part | Job |
@@ -51,9 +65,12 @@ REST (snapshot) ─────┘               │
 | `binance::FeedHandler` | Connects the two, and turns each message into `BookEvent`s: `SetLevel`, `SnapshotEnd` or `Reset`. |
 | `orderbook::l2::BookSink` | Applies `BookEvent`s to the `Orderbook`. |
 | `orderbook::l2::Orderbook` | Bid and ask sides, each a price ladder. |
-| `src/live_book.cpp` | The live program: connects the WebSocket and REST, recovers from gaps, and redraws the top 10 asks and bids. |
+| `binance::FeedLoop` | Runs the feed: loads the snapshot, applies each update, recovers from gaps, and reports why it stopped. Its sources and log are template parameters, so tests drive it with fakes. |
+| `concurrency::Seqlock` | Passes the latest `BookFrame` from the hot thread to the display thread without locks. |
+| `orderbook::l2::BookFrame`, `drawBook` | A fixed-size copy of the top 10 asks and bids, and the function that prints it. |
+| `src/live_book.cpp` | The live program: connects the WebSocket and REST, runs the `FeedLoop`, and starts the display thread. |
 
-The feed handler knows nothing about the order book: it only sends events to a sink. Tests use a sink that records events, the real program uses `BookSink`, and a ring buffer can be added later without changing the handler.
+The feed handler knows nothing about the order book: it only sends events to a sink. Tests use a sink that records events, and the real program uses `BookSink`.
 
 ## Design decisions
 
@@ -63,7 +80,9 @@ The feed handler knows nothing about the order book: it only sends events to a s
 
 **Fixed-point prices.** Prices and quantities stay as `int64` mantissas with Binance's exponent (-8), so there's no floating-point rounding. An update whose exponent differs from the snapshot's is rejected.
 
-**Gap recovery.** On a gap, the handler sends `Reset` and returns `Gap`; the live program fetches a new snapshot and passes the same update in again. If that update still gaps, it stops instead of fetching snapshots in a loop. The stream stays connected while the snapshot is fetched, so new updates wait in the kernel's receive buffer, sized to 4 MB (minutes of updates at Binance's rate). A broken update also sends `Reset`, so the book is never left looking valid while it's missing data.
+**Gap recovery.** On a gap, the handler sends `Reset` and returns `Gap`; the `FeedLoop` fetches a new snapshot and passes the same update in again. If that update still gaps, it stops instead of fetching snapshots in a loop. The stream stays connected while the snapshot is fetched, so new updates wait in the kernel's receive buffer, sized to 4 MB (minutes of updates at Binance's rate). A broken update also sends `Reset`, so the book is never left looking valid while it's missing data.
+
+**Seqlock for the display.** Printing the book costs microseconds, so it moved off the hot thread. After each update the hot thread copies the top 10 levels into a `BookFrame` and writes it into a seqlock; a display thread reads the latest frame every 100 ms and draws it. The writer never waits. The reader retries if the sequence counter was odd or changed during its copy, so it never draws a half-written frame. Frames that come and go between two reads are simply skipped, which is what a display wants. Copying the frame while it may be written is formally a data race in C++, so ThreadSanitizer is turned off for `read()` and `write()` and a stress test checks them instead; C++26's `atomic_load_per_byte_memcpy` will remove the need for that.
 
 **Templates instead of virtual calls.** The sink type is known at compile time, so `FeedHandler<Sink>` lets the compiler inline every `push`. A C++20 concept, `BookEventSink`, states what a sink must provide.
 
@@ -76,6 +95,7 @@ export CC=gcc-14 CXX=g++-14
 make test                      # debug build, all unit tests
 make test FILTER=FeedHandler   # only tests matching a regex
 make asan                      # tests under AddressSanitizer and UBSan
+make tsan                      # tests under ThreadSanitizer
 ```
 
 ## Live order book
@@ -86,7 +106,7 @@ Needs a Binance Ed25519 API key in `.env` as `BINANCE_API_KEY` (Binance's SBE st
 make live
 ```
 
-It connects to the SBE depth stream over a TLS WebSocket, loads a 5,000-level REST snapshot, and redraws the top 10 asks and bids (price, quantity) in place after every applied update:
+It connects to the SBE depth stream over a TLS WebSocket, loads a 5,000-level REST snapshot, and redraws the top 10 asks and bids (price, quantity) in place 10 times a second, from a separate display thread:
 
 ```
     PRICE    QTY
@@ -138,9 +158,11 @@ make clock                                          # cost of reading the clock
 ## Project layout
 
 ```
-include/binance/            SBE decoder, sequencing, feed handler
+include/binance/            SBE decoder, sequencing, feed handler, feed loop
+include/concurrency/        seqlock
+include/logging/            log records
 include/orderbook/          shared types and BookEvent
-include/orderbook/l2/       order book, book sides, BookSink
+include/orderbook/l2/       order book, book sides, BookSink, BookFrame, drawBook
 tests/                      unit tests (GoogleTest)
 bench/                      benchmarks, differential test, clock probe
 src/                        live order book program
@@ -155,8 +177,8 @@ scripts/                    capture script
 - [x] Feed handler and `BookSink`
 - [x] Bytes-to-book latency benchmark
 - [x] Live WebSocket and REST connection, with gap recovery
+- [x] Display on its own thread, fed through a seqlock
 - [ ] Automatic reconnect when the connection drops
-- [ ] Asynchronous logger on a lock-free SPSC ring buffer
 
 ## Limitations
 
