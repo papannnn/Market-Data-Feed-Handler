@@ -29,7 +29,9 @@ if(FH_SANITIZER STREQUAL "address")
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address,undefined)
 elseif(FH_SANITIZER STREQUAL "thread")
-    add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
+    # TSan does not model atomic_thread_fence. The Seqlock orders its data with
+    # fences, so silence GCC's -Wtsan; the stress test checks the ordering.
+    add_compile_options(-fsanitize=thread -fno-omit-frame-pointer -Wno-tsan)
     add_link_options(-fsanitize=thread)
 elseif(NOT FH_SANITIZER STREQUAL "")
     message(FATAL_ERROR "Unknown FH_SANITIZER='${FH_SANITIZER}'")
