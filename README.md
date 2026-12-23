@@ -37,10 +37,11 @@ The full path from raw bytes is still **3.9× faster at p50** than `std::map` do
 
 ```
 WebSocket (updates) ─┐
-                     ├─ raw bytes ─► FeedHandler ─► BookEvent ─► BookSink ─► Orderbook ─► best bid / ask
+                     ├─ raw bytes ─► FeedHandler ─► BookEvent ─► BookSink ─► Orderbook ─► top 10 levels (terminal)
 REST (snapshot) ─────┘               │
-                                     ├─ SbeDecoder      bytes → views over the buffer, no copies
-                                     └─ SequenceRules   Apply / Drop / Gap
+      ▲                              ├─ SbeDecoder      bytes → views over the buffer, no copies
+      │                              └─ SequenceRules   Apply / Drop / Gap
+      └──── on Gap: fetch a new snapshot, apply the same update again
 ```
 
 | Part | Job |
@@ -50,6 +51,7 @@ REST (snapshot) ─────┘               │
 | `binance::FeedHandler` | Connects the two, and turns each message into `BookEvent`s: `SetLevel`, `SnapshotEnd` or `Reset`. |
 | `orderbook::l2::BookSink` | Applies `BookEvent`s to the `Orderbook`. |
 | `orderbook::l2::Orderbook` | Bid and ask sides, each a price ladder. |
+| `src/live_book.cpp` | The live program: connects the WebSocket and REST, recovers from gaps, and redraws the top 10 asks and bids. |
 
 The feed handler knows nothing about the order book: it only sends events to a sink. Tests use a sink that records events, the real program uses `BookSink`, and a ring buffer can be added later without changing the handler.
 
