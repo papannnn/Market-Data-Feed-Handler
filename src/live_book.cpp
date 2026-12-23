@@ -37,9 +37,9 @@
 
 #include "logging/log_record.hpp"
 
+#include "orderbook/l2/book_frame.hpp"
 #include "orderbook/l2/book_sink.hpp"
 #include "orderbook/l2/orderbook.hpp"
-#include "orderbook/types.hpp"
 
 class WebSocketUpdates {
 public:
@@ -135,36 +135,31 @@ public:
     }
 };
 
-template <std::size_t Slots>
-void drawBook(const orderbook::l2::Orderbook<Slots>& book) {
+template <std::size_t N>
+void drawBook(const orderbook::l2::BookFrame<N>& bookFrame) {
     // move the cursor to the top-left corner
     // clear the whole screen
     std::cout << "\x1b[H\x1b[2J";
 
-    bool valid = book.isValid();
+    bool valid = bookFrame.valid;
     if (!valid) {
         std::cout << "Book not valid" << std::endl;
         return;
     }
 
-    std::array<orderbook::Level, 10> top10Bids;
-    std::array<orderbook::Level, 10> top10Asks;
-    auto nBids = book.topNBid(top10Bids);
-    auto nAsks = book.topNAsk(top10Asks);
-
-    auto bestAsk = book.bestAsk();
-    auto bestBid = book.bestBid();
-    double spread = (static_cast<double>(bestAsk->first) / 1e8) - (static_cast<double>(bestBid->first) / 1e8);
+    auto bestAsk = bookFrame.asks[0].price;
+    auto bestBid = bookFrame.bids[0].price;
+    double spread = (static_cast<double>(bestAsk) / 1e8) - (static_cast<double>(bestBid) / 1e8);
 
     std::cout << "    PRICE    QTY" << std::endl;
-    for (std::size_t i = *nAsks; i-- > 0;) {
-        std::cout << "ASK " << std::fixed << std::setprecision(2) << static_cast<double>(top10Asks[i].first) / 1e8 << " " << std::setprecision(5) << static_cast<double>(top10Asks[i].second) / 1e8 << std::endl;
+    for (std::size_t i = bookFrame.askCnt; i-- > 0;) {
+        std::cout << "ASK " << std::fixed << std::setprecision(2) << static_cast<double>(bookFrame.asks[i].price) / 1e8 << " " << std::setprecision(5) << static_cast<double>(bookFrame.asks[i].qty) / 1e8 << std::endl;
     }
 
     std::cout << std::fixed << std::setprecision(2) << "  ---spread " << spread << "---" << std::endl;
 
-    for (std::size_t i = 0; i < *nBids; ++i) {
-        std::cout << "BID " << std::fixed << std::setprecision(2) << static_cast<double>(top10Bids[i].first) / 1e8 << " " << std::setprecision(5) << static_cast<double>(top10Bids[i].second) / 1e8 << std::endl;
+    for (std::size_t i = 0; i < bookFrame.bidCnt; ++i) {
+        std::cout << "BID " << std::fixed << std::setprecision(2) << static_cast<double>(bookFrame.bids[i].price) / 1e8 << " " << std::setprecision(5) << static_cast<double>(bookFrame.bids[i].qty) / 1e8 << std::endl;
     }
 }
 
@@ -234,7 +229,7 @@ int main() {
             return 1;
         }
 
-        drawBook(orderbook);
+        drawBook(orderbook::l2::makeFrame<10>(orderbook));
     }
 
     return 0;
